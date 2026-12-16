@@ -79,3 +79,48 @@ export function berechneStreak(tage: string[], heute: Date): Streak {
 
   return { aktuell, laengste, heuteErledigt }
 }
+
+export interface RasterTag {
+  datum: string
+  minuten: number
+  /** 0 = nichts, 1–4 = zunehmend viel */
+  stufe: 0 | 1 | 2 | 3 | 4
+  /** Tag liegt nach heute (Rest der laufenden Woche) */
+  zukunft: boolean
+}
+
+/** Stufe der Aktivitätsanzeige aus den Minuten eines Tages. */
+export function stufeFuer(minuten: number): RasterTag['stufe'] {
+  if (minuten <= 0) return 0
+  if (minuten < 30) return 1
+  if (minuten < 60) return 2
+  if (minuten < 120) return 3
+  return 4
+}
+
+/**
+ * Aktivität der letzten Wochen im Stil des GitHub-Beitragsrasters:
+ * eine Spalte je Woche (Montag oben), die letzte Spalte ist die laufende Woche.
+ */
+export function aktivitaetsRaster(
+  eintraege: { datum: string; dauer_minuten: number }[],
+  heute: Date,
+  wochen: number,
+): RasterTag[][] {
+  const proTag = new Map<string, number>()
+  for (const e of eintraege) proTag.set(e.datum, (proTag.get(e.datum) ?? 0) + e.dauer_minuten)
+
+  const heuteIso = isoDatum(heute)
+  const start = tagePlus(wochenStart(heute), -7 * (wochen - 1))
+  const raster: RasterTag[][] = []
+  for (let w = 0; w < wochen; w++) {
+    const woche: RasterTag[] = []
+    for (let t = 0; t < 7; t++) {
+      const datum = isoDatum(tagePlus(start, w * 7 + t))
+      const minuten = proTag.get(datum) ?? 0
+      woche.push({ datum, minuten, stufe: stufeFuer(minuten), zukunft: datum > heuteIso })
+    }
+    raster.push(woche)
+  }
+  return raster
+}

@@ -5,7 +5,13 @@ import { formatDatum, formatDauer } from '../../lib/format'
 import { isoDatum } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
-import { berechneStreak, zeitraumStart, ZEITRAEUME, type Zeitraum } from './auswertung'
+import {
+  aktivitaetsRaster,
+  berechneStreak,
+  zeitraumStart,
+  ZEITRAEUME,
+  type Zeitraum,
+} from './auswertung'
 import CodingDialog, { type CodingVorgabe } from './CodingDialog'
 import CodingUhr from './CodingUhr'
 import ProjekteDialog from './ProjekteDialog'
@@ -13,6 +19,46 @@ import Sterne from './Sterne'
 
 function tageText(n: number): string {
   return n === 1 ? '1 Tag' : `${n} Tage`
+}
+
+const RASTER_WOCHEN = 18
+const STUFEN_TEXT = ['keine Session', 'unter 30 Min.', '30–60 Min.', '1–2 Std.', '2 Std. und mehr']
+
+/** Aktivität der letzten Wochen, eine Zelle pro Tag – wie das GitHub-Raster. */
+function Aktivitaet({ sessions }: { sessions: CodingSession[] }) {
+  const raster = useMemo(
+    () => aktivitaetsRaster(sessions, new Date(), RASTER_WOCHEN),
+    [sessions],
+  )
+  return (
+    <div className="kpi coding-aktivitaet">
+      <div className="kpi-label">Letzte {RASTER_WOCHEN} Wochen</div>
+      <div className="raster" role="img" aria-label={`Coding-Aktivität der letzten ${RASTER_WOCHEN} Wochen`}>
+        {raster.map((woche) => (
+          <div className="raster-woche" key={woche[0].datum}>
+            {woche.map((t) => (
+              <span
+                key={t.datum}
+                className={t.zukunft ? 'raster-tag zukunft' : `raster-tag s${t.stufe}`}
+                title={
+                  t.zukunft
+                    ? undefined
+                    : `${formatDatum(t.datum)}: ${t.minuten ? formatDauer(t.minuten) : 'keine Session'}`
+                }
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="raster-legende" aria-hidden>
+        weniger
+        {[0, 1, 2, 3, 4].map((s) => (
+          <span key={s} className={`raster-tag s${s}`} title={STUFEN_TEXT[s]} />
+        ))}
+        mehr
+      </div>
+    </div>
+  )
 }
 
 /** Filterwert für Sessions ohne Projekt. */
@@ -128,8 +174,36 @@ export default function Coding() {
     (p) => !p.archiviert || sessions.some((s) => s.projekt_id === p.id),
   )
 
+  const heuteIso = isoDatum(new Date())
+  const heuteMinuten = sessions
+    .filter((s) => s.datum === heuteIso)
+    .reduce((sum, s) => sum + s.dauer_minuten, 0)
+  const unterzeile = laeuft
+    ? 'Die Uhr läuft – viel Erfolg! ✨'
+    : streak.heuteErledigt
+      ? `Heute schon ${formatDauer(heuteMinuten)} gecodet. Stark!`
+      : streak.aktuell > 0
+        ? `Noch keine Session heute – dein ${streak.aktuell}-Tage-Streak läuft bis Mitternacht.`
+        : 'Bereit für die nächste Session?'
+
   return (
     <div className="coding">
+      <header className="coding-hero">
+        <div>
+          <div className="coding-eyebrow">~/coding · 🔒 nur für dich</div>
+          <h1 className="coding-titel">Coding</h1>
+          {geladen && <p className="coding-unterzeile">{unterzeile}</p>}
+        </div>
+        <div className="aktionen">
+          <button className="btn-ghost" onClick={() => setProjekteOffen(true)}>
+            Projekte
+          </button>
+          <button className="btn-primary" onClick={() => setDialog('neu')}>
+            + Nachtragen
+          </button>
+        </div>
+      </header>
+
       <CodingUhr
         laeuft={laeuft}
         projekte={projekte}
@@ -138,38 +212,21 @@ export default function Coding() {
         onProjekteVerwalten={() => setProjekteOffen(true)}
       />
 
-      <div className="seiten-kopf">
-        <h1>Coding</h1>
-        <div className="aktionen">
-          <button className="btn-ghost" onClick={() => setProjekteOffen(true)}>
-            Projekte
-          </button>
-          <button className="btn-primary" onClick={() => setDialog('neu')}>
-            + Session nachtragen
-          </button>
-        </div>
-      </div>
-      <p className="muted">🔒 Nur für dich sichtbar.</p>
-
-      <div className="kpi-row zwei">
+      <div className="coding-oben">
         <div className="kpi kpi-streak">
           <div className="kpi-label">Aktueller Streak</div>
-          <div className="kpi-value">
-            {streak.aktuell > 0 ? '🔥 ' : ''}
-            {tageText(streak.aktuell)}
+          <div className="streak-zahl">
+            <span className={streak.aktuell > 0 ? 'streak-flamme an' : 'streak-flamme'} aria-hidden>
+              🔥
+            </span>
+            <span className="streak-wert">{streak.aktuell}</span>
+            <span className="streak-einheit">{streak.aktuell === 1 ? 'Tag' : 'Tage'}</span>
           </div>
-          {geladen && !streak.heuteErledigt && (
-            <div className="muted small">
-              {streak.aktuell > 0
-                ? 'Heute noch nicht gecodet – Streak läuft bis Mitternacht.'
-                : 'Heute eine Session erfassen, um zu starten.'}
-            </div>
-          )}
+          <div className="streak-rekord">
+            Rekord: <strong>{tageText(streak.laengste)}</strong>
+          </div>
         </div>
-        <div className="kpi">
-          <div className="kpi-label">Längster Streak</div>
-          <div className="kpi-value">{tageText(streak.laengste)}</div>
-        </div>
+        <Aktivitaet sessions={sessions} />
       </div>
 
       <div className="coding-filter">
@@ -234,8 +291,8 @@ export default function Coding() {
             {gefiltert.map((s) => (
               <li key={s.id}>
                 <div className="coding-kopf">
-                  <span>{formatDatum(s.datum)}</span>
-                  <strong>{formatDauer(s.dauer_minuten)}</strong>
+                  <span className="coding-datum">{formatDatum(s.datum)}</span>
+                  <strong className="coding-dauer">{formatDauer(s.dauer_minuten)}</strong>
                   <Sterne wert={s.bewertung} />
                   {projektName(s.projekt_id) && (
                     <span className="coding-projekt-chip">{projektName(s.projekt_id)}</span>
