@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { useAuth } from './features/auth/useAuth'
 import { useProfiles } from './features/profile/ProfileProvider'
@@ -13,6 +13,7 @@ import Team from './features/team/Team'
 import Nummern from './features/nummern/Nummern'
 import Abrechnung from './features/abrechnung/Abrechnung'
 import Zahlcode from './features/zahlcode/Zahlcode'
+import Coding from './features/coding/Coding'
 
 type View =
   | 'dashboard'
@@ -23,6 +24,7 @@ type View =
   | 'nummern'
   | 'abrechnung'
   | 'zahlcode'
+  | 'coding'
   | 'profil'
 
 const NAV: { key: View; label: string; icon: string }[] = [
@@ -34,6 +36,10 @@ const NAV: { key: View; label: string; icon: string }[] = [
   { key: 'nummern', label: 'Nummern', icon: '🔢' },
   { key: 'abrechnung', label: 'Abrechnung', icon: '🧾' },
   { key: 'zahlcode', label: 'Zahlcode', icon: '💳' },
+]
+
+const CODING_NAV: { key: View; label: string; icon: string }[] = [
+  { key: 'coding', label: 'Coding', icon: '💻' },
 ]
 
 function NichtKonfiguriert() {
@@ -57,6 +63,27 @@ export default function App() {
   const [view, setView] = useState<View>('dashboard')
   // Erzwingt ein Neuladen der Listen, wenn die Stoppuhr einen Eintrag anlegt.
   const [datenStand, setDatenStand] = useState(0)
+  // Der private Coding-Bereich erscheint nur für freigeschaltete Konten.
+  // Die Datenbank liefert die Freigabe ausschließlich an die Person selbst.
+  const [codingFrei, setCodingFrei] = useState(false)
+  const nutzerId = session?.user.id
+
+  useEffect(() => {
+    setCodingFrei(false)
+    if (!nutzerId) return
+    let aktiv = true
+    supabase
+      .from('coding_freigabe')
+      .select('nutzer_id')
+      .eq('nutzer_id', nutzerId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (aktiv) setCodingFrei(!!data)
+      })
+    return () => {
+      aktiv = false
+    }
+  }, [nutzerId])
 
   if (!isSupabaseConfigured) return <NichtKonfiguriert />
   if (laden) return <div className="center-hint">Lädt…</div>
@@ -74,7 +101,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">Agentur-App</div>
         <nav>
-          {NAV.map((n) => (
+          {[...NAV, ...(codingFrei ? CODING_NAV : [])].map((n) => (
             <button
               key={n.key}
               className={view === n.key ? 'nav-item active' : 'nav-item'}
@@ -111,6 +138,7 @@ export default function App() {
           {view === 'nummern' && <Nummern />}
           {view === 'abrechnung' && <Abrechnung />}
           {view === 'zahlcode' && <Zahlcode />}
+          {view === 'coding' && codingFrei && <Coding />}
           {view === 'profil' && <Profil />}
         </div>
       </main>

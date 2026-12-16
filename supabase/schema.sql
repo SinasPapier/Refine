@@ -706,3 +706,64 @@ revoke update on public.nummernkreise from authenticated;
 revoke update on public.nummernkreise from anon;
 grant update (praefix, mit_jahr, reset_pro_jahr, stellen, zaehler, jahr)
   on public.nummernkreise to authenticated;
+
+
+-- ############################################################################
+-- 6) CODING-SESSIONS (privat)
+-- Persönliches Tagebuch für eigene Coding-Sessions mit Sterne-Bewertung.
+-- Jede Person sieht ausschließlich ihre eigenen Einträge – auch
+-- Administratoren sehen fremde nicht. Die Regeln stehen bewusst hier am Ende,
+-- weil Abschnitt 5 vorher alle Regeln im Schema "public" entfernt.
+-- ############################################################################
+
+create table if not exists public.coding_sessions (
+  id            uuid primary key default gen_random_uuid(),
+  nutzer_id     uuid not null default auth.uid()
+                references auth.users (id) on delete cascade,
+  datum         date not null default current_date,
+  dauer_minuten integer not null check (dauer_minuten between 1 and 1440),
+  bewertung     smallint not null check (bewertung between 1 and 5),
+  kommentar     text check (char_length(kommentar) <= 500),
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists coding_sessions_nutzer_datum
+  on public.coding_sessions (nutzer_id, datum desc);
+
+-- Wer den Menüpunkt "Coding" sieht. Nur eine Anzeige-Frage: Geschützt sind
+-- die Einträge durch die Regeln unten, nicht durch diese Tabelle.
+create table if not exists public.coding_freigabe (
+  nutzer_id uuid primary key references auth.users (id) on delete cascade
+);
+
+alter table public.coding_sessions enable row level security;
+alter table public.coding_freigabe enable row level security;
+
+create policy "coding_select" on public.coding_sessions
+  for select to authenticated using (nutzer_id = auth.uid());
+create policy "coding_insert" on public.coding_sessions
+  for insert to authenticated with check (nutzer_id = auth.uid());
+create policy "coding_update" on public.coding_sessions
+  for update to authenticated
+  using (nutzer_id = auth.uid())
+  with check (nutzer_id = auth.uid());
+create policy "coding_delete" on public.coding_sessions
+  for delete to authenticated using (nutzer_id = auth.uid());
+
+revoke all on public.coding_sessions from anon;
+grant select, insert, update, delete on public.coding_sessions to authenticated;
+
+-- Die Freigabe sieht jede Person nur für sich selbst, und niemand kann sie
+-- sich über die App selbst erteilen.
+create policy "coding_freigabe_select" on public.coding_freigabe
+  for select to authenticated using (nutzer_id = auth.uid());
+
+revoke all on public.coding_freigabe from anon;
+revoke insert, update, delete on public.coding_freigabe from authenticated;
+grant select on public.coding_freigabe to authenticated;
+
+-- EINMALIG: Den Menüpunkt für dein eigenes Konto freischalten. Deine
+-- Login-E-Mail eintragen und die Zeilen ohne "--" ausführen:
+-- insert into public.coding_freigabe (nutzer_id)
+--   select id from auth.users where email = 'DEINE@EMAIL.DE'
+--   on conflict do nothing;

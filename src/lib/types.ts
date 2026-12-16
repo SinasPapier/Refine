@@ -179,3 +179,15 @@ export const FARBEN = [
 ] as const
 
 export const STANDARD_FARBE = FARBEN[0]
+
+/** Eigene Coding-Session; per Row Level Security nur für die Person selbst sichtbar. */
+export interface CodingSession {
+  id: string
+  nutzer_id: string
+  datum: string
+  dauer_minuten: number
+  /** 1 bis 5 Sterne */
+  bewertung: number
+  kommentar: string | null
+  created_at: string
+}
