@@ -750,6 +750,16 @@ alter table public.coding_sessions
   add column if not exists projekt_id uuid
   references public.coding_projekte (id) on delete set null;
 
+-- Art der Session: "praxis" = selbst coden, "theorie" = Tutorials, Vorlesungen,
+-- Lesen. Bei Theorie optional ein Link zum Tutorial oder Video.
+alter table public.coding_sessions
+  add column if not exists art text not null default 'praxis'
+  constraint coding_sessions_art_gueltig check (art in ('praxis', 'theorie'));
+alter table public.coding_sessions
+  add column if not exists link text
+  constraint coding_sessions_link_gueltig
+  check (link ~* '^https?://' and char_length(link) <= 500);
+
 -- Laufende Coding-Stoppuhr; eine pro Person, getrennt von der Arbeitszeit-Uhr.
 create table if not exists public.coding_laeuft (
   nutzer_id    uuid primary key default auth.uid()
@@ -757,6 +767,10 @@ create table if not exists public.coding_laeuft (
   projekt_id   uuid references public.coding_projekte (id) on delete set null,
   gestartet_am timestamptz not null default now()
 );
+
+alter table public.coding_laeuft
+  add column if not exists art text not null default 'praxis'
+  constraint coding_laeuft_art_gueltig check (art in ('praxis', 'theorie'));
 
 -- Wer den Menüpunkt "Coding" sieht. Nur eine Anzeige-Frage: Geschützt sind
 -- die Einträge durch die Regeln unten, nicht durch diese Tabelle.

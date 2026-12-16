@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { CodingLaeuft, CodingProjekt } from '../../lib/types'
+import type { CodingLaeuft, CodingProjekt, SessionArt } from '../../lib/types'
+import { ARTEN } from './auswertung'
 
 function anzeige(sekunden: number): string {
   const zwei = (n: number) => String(n).padStart(2, '0')
@@ -19,11 +20,12 @@ export default function CodingUhr({
 }: {
   laeuft: CodingLaeuft | null
   projekte: CodingProjekt[]
-  onStart: (projektId: string | null) => void
+  onStart: (projektId: string | null, art: SessionArt) => void
   onStopp: () => void
   onProjekteVerwalten: () => void
 }) {
   const [projektId, setProjektId] = useState('')
+  const [art, setArt] = useState<SessionArt>('praxis')
   const [jetzt, setJetzt] = useState(() => Date.now())
 
   useEffect(() => {
@@ -42,8 +44,11 @@ export default function CodingUhr({
     )
     const projekt = projekte.find((p) => p.id === laeuft.projekt_id)
     return (
-      <div className="timer-bar coding-uhr aktiv">
+      <div className={`timer-bar coding-uhr aktiv art-${laeuft.art}`}>
         <span className="timer-punkt" aria-hidden="true" />
+        <span className={`art-marke art-${laeuft.art}`}>
+          {ARTEN[laeuft.art].icon} {ARTEN[laeuft.art].label}
+        </span>
         <span className="timer-uhr">{anzeige(sekunden)}</span>
         <span className="timer-info">{projekt ? projekt.name : 'ohne Projekt'}</span>
         <button className="btn-stop" onClick={onStopp}>
@@ -55,6 +60,7 @@ export default function CodingUhr({
 
   return (
     <div className="timer-bar coding-uhr">
+      <ArtWahl wert={art} onChange={setArt} />
       {aktive.length === 0 ? (
         <button className="btn-ghost coding-uhr-leer" onClick={onProjekteVerwalten}>
           + Projekte anlegen oder aus GitHub übernehmen
@@ -66,7 +72,7 @@ export default function CodingUhr({
           onChange={(e) => setProjektId(e.target.value)}
           aria-label="Projekt"
         >
-          <option value="">— Projekt wählen —</option>
+          <option value="">— Projekt oder Thema —</option>
           {aktive.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -75,9 +81,39 @@ export default function CodingUhr({
         </select>
       )}
       <span className="timer-text" />
-      <button className="btn-start" onClick={() => onStart(projektId || null)}>
-        ▶ Coding starten
+      <button
+        className={`btn-start art-${art}`}
+        onClick={() => onStart(projektId || null, art)}
+      >
+        ▶ {art === 'praxis' ? 'Coding starten' : 'Lernen starten'}
       </button>
+    </div>
+  )
+}
+
+/** Umschalter Praxis / Theorie – auch im Session-Dialog verwendet. */
+export function ArtWahl({
+  wert,
+  onChange,
+}: {
+  wert: SessionArt
+  onChange: (art: SessionArt) => void
+}) {
+  return (
+    <div className="art-wahl" role="radiogroup" aria-label="Art der Session">
+      {(Object.keys(ARTEN) as SessionArt[]).map((a) => (
+        <button
+          key={a}
+          type="button"
+          role="radio"
+          aria-checked={wert === a}
+          className={wert === a ? `art-knopf aktiv art-${a}` : `art-knopf art-${a}`}
+          onClick={() => onChange(a)}
+          title={ARTEN[a].beschreibung}
+        >
+          <span aria-hidden>{ARTEN[a].icon}</span> {ARTEN[a].label}
+        </button>
+      ))}
     </div>
   )
 }

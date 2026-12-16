@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import type { CodingLaeuft, CodingProjekt, CodingSession } from '../../lib/types'
+import type { CodingLaeuft, CodingProjekt, CodingSession, SessionArt } from '../../lib/types'
 import { formatDatum, formatDauer } from '../../lib/format'
 import { isoDatum } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
 import {
   aktivitaetsRaster,
+  ARTEN,
+  aufteilung,
   berechneStreak,
+  linkName,
+  sichererLink,
   zeitraumStart,
   ZEITRAEUME,
   type Zeitraum,
@@ -61,6 +65,49 @@ function Aktivitaet({ sessions }: { sessions: CodingSession[] }) {
   )
 }
 
+/** Verhältnis Praxis zu Theorie als geteilter Balken. */
+function Aufteilung({ praxis, theorie }: { praxis: number; theorie: number }) {
+  const gesamt = praxis + theorie
+  const pPraxis = Math.round((praxis / gesamt) * 100)
+  const pTheorie = 100 - pPraxis
+  return (
+    <div className="kpi coding-aufteilung">
+      <div className="aufteilung-legende">
+        <span>
+          <span className="aufteilung-punkt art-praxis" aria-hidden />
+          {ARTEN.praxis.icon} Praxis <strong>{formatDauer(praxis)}</strong>
+          <span className="muted"> · {pPraxis} %</span>
+        </span>
+        <span>
+          <span className="aufteilung-punkt art-theorie" aria-hidden />
+          {ARTEN.theorie.icon} Theorie <strong>{formatDauer(theorie)}</strong>
+          <span className="muted"> · {pTheorie} %</span>
+        </span>
+      </div>
+      <div
+        className="aufteilung-balken"
+        role="img"
+        aria-label={`Praxis ${pPraxis} Prozent, Theorie ${pTheorie} Prozent`}
+      >
+        {praxis > 0 && (
+          <span
+            className="aufteilung-teil art-praxis"
+            style={{ flexGrow: praxis }}
+            title={`Praxis: ${formatDauer(praxis)} (${pPraxis} %)`}
+          />
+        )}
+        {theorie > 0 && (
+          <span
+            className="aufteilung-teil art-theorie"
+            style={{ flexGrow: theorie }}
+            title={`Theorie: ${formatDauer(theorie)} (${pTheorie} %)`}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Filterwert für Sessions ohne Projekt. */
 const OHNE_PROJEKT = '-'
 
@@ -78,6 +125,7 @@ export default function Coding() {
   const [geladen, setGeladen] = useState(false)
   const [zeitraum, setZeitraum] = useState<Zeitraum>('woche')
   const [filterProjekt, setFilterProjekt] = useState('')
+  const [filterArt, setFilterArt] = useState<'' | SessionArt>('')
   const [dialog, setDialog] = useState<null | CodingSession | 'neu'>(null)
   const [uhrDialog, setUhrDialog] = useState<CodingVorgabe | null>(null)
   const [projekteOffen, setProjekteOffen] = useState(false)
@@ -95,9 +143,14 @@ export default function Coding() {
       supabase.from('coding_projekte').select('*').eq('nutzer_id', uid).order('name'),
       supabase.from('coding_laeuft').select('*').eq('nutzer_id', uid).maybeSingle(),
     ])
-    setSessions((s.data as CodingSession[]) ?? [])
+    // Fehlt die Art (z. B. bevor das neue Schema eingespielt ist), gilt Praxis.
+    const mitArt = <T extends { art?: SessionArt | null }>(x: T): T & { art: SessionArt } => ({
+      ...x,
+      art: x.art === 'theorie' ? 'theorie' : 'praxis',
+    })
+    setSessions(((s.data as CodingSession[]) ?? []).map(mitArt))
     setProjekte((p.data as CodingProjekt[]) ?? [])
-    setLaeuft((l.data as CodingLaeuft) ?? null)
+    setLaeuft(l.data ? mitArt(l.data as CodingLaeuft) : null)
     setGeladen(true)
   }, [uid])
 
@@ -119,10 +172,10 @@ export default function Coding() {
     [projekte],
   )
 
-  async function uhrStarten(projektId: string | null) {
+  async function uhrStarten(projektId: string | null, art: SessionArt) {
     const { error } = await supabase
       .from('coding_laeuft')
-      .insert({ projekt_id: projektId })
+      .insert({ projekt_id: projektId, art })
     if (error) {
       toast('Die Stoppuhr konnte nicht gestartet werden.', 'fehler')
       return
@@ -134,7 +187,7 @@ export default function Coding() {
     if (!laeuft) return
     const start = new Date(laeuft.gestartet_am)
     const minuten = Math.max(1, Math.round((Date.now() - start.getTime()) / 60000))
-    setUhrDialog({ datum: isoDatum(start), minuten, projektId: laeuft.projekt_id })
+    setUhrDialog({ datum: isoDatum(start), minuten, projektId: laeuft.projekt_id, art: laeuft.art })
   }
 
   async function uhrBeenden() {
@@ -158,13 +211,15 @@ export default function Coding() {
     const start = zeitraumStart(zeitraum, new Date())
     return sessions.filter((s) => {
       if (start && s.datum < start) return false
+      if (filterArt && s.art !== filterArt) return false
       if (filterProjekt === OHNE_PROJEKT) return s.projekt_id === null
       if (filterProjekt && s.projekt_id !== filterProjekt) return false
       return true
     })
-  }, [sessions, zeitraum, filterProjekt])
+  }, [sessions, zeitraum, filterProjekt, filterArt])
 
   const summe = gefiltert.reduce((s, x) => s + x.dauer_minuten, 0)
+  const anteile = aufteilung(gefiltert)
   const schnitt = gefiltert.length
     ? gefiltert.reduce((s, x) => s + x.bewertung, 0) / gefiltert.length
     : 0
@@ -179,9 +234,11 @@ export default function Coding() {
     .filter((s) => s.datum === heuteIso)
     .reduce((sum, s) => sum + s.dauer_minuten, 0)
   const unterzeile = laeuft
-    ? 'Die Uhr läuft – viel Erfolg! ✨'
+    ? laeuft.art === 'praxis'
+      ? 'Die Uhr läuft – viel Erfolg beim Coden! ✨'
+      : 'Die Uhr läuft – viel Spaß beim Lernen! ✨'
     : streak.heuteErledigt
-      ? `Heute schon ${formatDauer(heuteMinuten)} gecodet. Stark!`
+      ? `Heute schon ${formatDauer(heuteMinuten)} drangeblieben. Stark!`
       : streak.aktuell > 0
         ? `Noch keine Session heute – dein ${streak.aktuell}-Tage-Streak läuft bis Mitternacht.`
         : 'Bereit für die nächste Session?'
@@ -191,7 +248,7 @@ export default function Coding() {
       <header className="coding-hero">
         <div>
           <div className="coding-eyebrow">~/coding · 🔒 nur für dich</div>
-          <h1 className="coding-titel">Coding</h1>
+          <h1 className="coding-titel">Coding &amp; Lernen</h1>
           {geladen && <p className="coding-unterzeile">{unterzeile}</p>}
         </div>
         <div className="aktionen">
@@ -255,11 +312,24 @@ export default function Coding() {
           ))}
           <option value={OHNE_PROJEKT}>Ohne Projekt</option>
         </select>
+        <div className="segmented klein" role="group" aria-label="Art filtern">
+          {(['', 'praxis', 'theorie'] as const).map((a) => (
+            <button
+              key={a || 'alle'}
+              className={filterArt === a ? 'seg active' : 'seg'}
+              onClick={() => setFilterArt(a)}
+            >
+              {a ? `${ARTEN[a].icon} ${ARTEN[a].label}` : 'Alles'}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {!filterArt && summe > 0 && <Aufteilung praxis={anteile.praxis} theorie={anteile.theorie} />}
 
       <div className="kpi-row drei">
         <div className="kpi">
-          <div className="kpi-label">Gecodet</div>
+          <div className="kpi-label">Zeit</div>
           <div className="kpi-value">{formatDauer(summe)}</div>
         </div>
         <div className="kpi">
@@ -289,8 +359,15 @@ export default function Coding() {
         ) : (
           <ul className="coding-liste">
             {gefiltert.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className={`art-${s.art}`}>
                 <div className="coding-kopf">
+                  <span
+                    className={`art-symbol art-${s.art}`}
+                    title={ARTEN[s.art].label}
+                    aria-label={ARTEN[s.art].label}
+                  >
+                    {ARTEN[s.art].icon}
+                  </span>
                   <span className="coding-datum">{formatDatum(s.datum)}</span>
                   <strong className="coding-dauer">{formatDauer(s.dauer_minuten)}</strong>
                   <Sterne wert={s.bewertung} />
@@ -302,6 +379,16 @@ export default function Coding() {
                   </button>
                 </div>
                 {s.kommentar && <p className="coding-kommentar">{s.kommentar}</p>}
+                {sichererLink(s.link) && (
+                  <a
+                    className="coding-link"
+                    href={sichererLink(s.link)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    ▶ {linkName(sichererLink(s.link)!)} öffnen ↗
+                  </a>
+                )}
               </li>
             ))}
           </ul>

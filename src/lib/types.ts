@@ -190,8 +190,14 @@ export interface CodingSession {
   bewertung: number
   kommentar: string | null
   projekt_id: string | null
+  art: SessionArt
+  /** Link zum Tutorial/Video (nur bei Theorie) */
+  link: string | null
   created_at: string
 }
+
+/** praxis = selbst coden, theorie = Tutorials, Vorlesungen, Lesen */
+export type SessionArt = 'praxis' | 'theorie'
 
 /** Eigenes Projekt für Coding-Sessions, von Hand oder aus GitHub. */
 export interface CodingProjekt {
@@ -208,5 +214,6 @@ export interface CodingProjekt {
 export interface CodingLaeuft {
   nutzer_id: string
   projekt_id: string | null
+  art: SessionArt
   gestartet_am: string
 }

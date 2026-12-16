@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { gueltigerGithubName } from './github'
-import { aktivitaetsRaster, berechneStreak, stufeFuer, zeitraumStart } from './auswertung'
+import {
+  aktivitaetsRaster,
+  aufteilung,
+  berechneStreak,
+  linkName,
+  sichererLink,
+  stufeFuer,
+  zeitraumStart,
+} from './auswertung'
 
 // Mittwoch, 16.12.2026 (lokale Zeit)
 const heute = new Date(2026, 11, 16, 15, 30)
@@ -107,5 +115,35 @@ describe('aktivitaetsRaster', () => {
 
   it('stuft die Minuten ein', () => {
     expect([0, 10, 30, 59, 60, 119, 120].map(stufeFuer)).toEqual([0, 1, 2, 2, 3, 3, 4])
+  })
+})
+
+describe('aufteilung', () => {
+  it('summiert Minuten je Art', () => {
+    expect(
+      aufteilung([
+        { art: 'praxis', dauer_minuten: 60 },
+        { art: 'theorie', dauer_minuten: 30 },
+        { art: 'praxis', dauer_minuten: 15 },
+      ]),
+    ).toEqual({ praxis: 75, theorie: 30 })
+  })
+})
+
+describe('sichererLink', () => {
+  it('ergänzt https bei Eingaben ohne Protokoll', () => {
+    expect(sichererLink('youtube.com/watch?v=abc')).toBe('https://youtube.com/watch?v=abc')
+    expect(sichererLink('  https://www.udemy.com/kurs  ')).toBe('https://www.udemy.com/kurs')
+  })
+  it('lehnt gefährliche oder unsinnige Links ab', () => {
+    expect(sichererLink('javascript:alert(1)')).toBeNull()
+    expect(sichererLink('data:text/html,hallo')).toBeNull()
+    expect(sichererLink('ftp://example.com')).toBeNull()
+    expect(sichererLink('kein link')).toBeNull()
+    expect(sichererLink('localhost')).toBeNull()
+    expect(sichererLink('')).toBeNull()
+  })
+  it('zeigt den Seitennamen kurz an', () => {
+    expect(linkName('https://www.youtube.com/watch?v=abc')).toBe('youtube.com')
   })
 })

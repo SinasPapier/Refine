@@ -1924,8 +1924,136 @@ th.nowrap {
 .modal h3 { font-size: 1rem; margin: 0; }
 .trenner { border: none; border-top: 1px solid var(--border); margin: 4px 0; width: 100%; }
 
+/* Praxis & Theorie
+   Praxis bleibt im Violett-Pink-Verlauf, Theorie bekommt ein kühles Türkis.
+   Die Flächenfarben (#9370f5 / #1fb5a3) sind auf dem dunklen Grund auch bei
+   Farbsehschwäche gut unterscheidbar; Symbol und Beschriftung stehen immer
+   dabei, damit die Farbe nie allein trägt. */
+.app-shell.coding-modus {
+  --praxis: #9370f5;
+  --theorie: #1fb5a3;
+  --verlauf-theorie: linear-gradient(120deg, #0d9488 0%, #14b8a6 45%, #22d3ee 100%);
+}
+.art-wahl {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.art-knopf {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+.art-knopf:hover { color: var(--text); }
+.modal .art-wahl { display: flex; }
+.modal .art-knopf { flex: 1; padding: 9px 12px; }
+.art-knopf.aktiv { color: #fff; font-weight: 600; }
+.art-knopf.aktiv.art-praxis {
+  background: rgba(147, 112, 245, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(147, 112, 245, 0.6);
+}
+.art-knopf.aktiv.art-theorie {
+  background: rgba(31, 181, 163, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.6);
+}
+.coding .btn-start.art-theorie {
+  background: var(--verlauf-theorie);
+  box-shadow: 0 6px 22px rgba(20, 184, 166, 0.35);
+}
+.coding .btn-start.art-theorie:hover { background: var(--verlauf-theorie); }
+
+.art-marke {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.art-marke.art-praxis { background: rgba(147, 112, 245, 0.18); color: #d6c8ff; }
+.art-marke.art-theorie { background: rgba(31, 181, 163, 0.18); color: #99f6e4; }
+
+/* Laufende Uhr bei Theorie: Türkis statt Pink */
+.coding-uhr.aktiv.art-theorie {
+  background:
+    linear-gradient(var(--surface-2), var(--surface-2)) padding-box,
+    var(--verlauf-theorie) border-box;
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.15), 0 0 38px rgba(20, 184, 166, 0.25);
+}
+.coding-uhr.aktiv.art-theorie .timer-uhr { background: var(--verlauf-theorie); -webkit-background-clip: text; background-clip: text; }
+.coding-uhr.aktiv.art-theorie .timer-punkt { background: #2dd4bf; box-shadow: 0 0 10px #2dd4bf; }
+
+/* Kleiner Filter neben dem Projektfilter */
+.coding .segmented.klein .seg { padding: 7px 12px; }
+
+/* Aufteilung Praxis / Theorie */
+.coding-aufteilung { margin: 14px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.aufteilung-legende {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+.aufteilung-legende strong { font-family: var(--mono); margin-left: 4px; }
+.aufteilung-punkt {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 7px;
+  vertical-align: 0;
+}
+.aufteilung-balken {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+}
+.aufteilung-teil { flex-basis: 0; min-width: 4px; height: 100%; }
+.aufteilung-teil:first-child { border-radius: 4px 0 0 4px; }
+.aufteilung-teil:last-child { border-radius: 0 4px 4px 0; }
+.aufteilung-teil:only-child { border-radius: 4px; }
+.art-praxis.aufteilung-teil,
+.art-praxis.aufteilung-punkt { background: var(--praxis); }
+.art-theorie.aufteilung-teil,
+.art-theorie.aufteilung-punkt { background: var(--theorie); }
+
+/* Sessions: Symbol, Kante und Link je Art */
+.art-symbol {
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+.art-symbol.art-praxis { background: rgba(147, 112, 245, 0.16); }
+.art-symbol.art-theorie { background: rgba(31, 181, 163, 0.16); }
+.coding-liste li.art-theorie::before { background: var(--verlauf-theorie); }
+.coding-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #5eead4;
+  text-decoration: none;
+}
+.coding-modus .coding-link { color: #5eead4; }
+.coding-link:hover { text-decoration: underline; }
+
 @media (max-width: 820px) {
   .coding-titel { font-size: 2.1rem; }
+  .coding-uhr .art-wahl { width: 100%; }
+  .coding-uhr .art-knopf { flex: 1; }
   .coding-oben,
   .kpi-row.drei { grid-template-columns: 1fr; }
   .coding-modus .sidebar { background: #0a0816; }

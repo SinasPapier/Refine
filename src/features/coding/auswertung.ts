@@ -124,3 +124,44 @@ export function aktivitaetsRaster(
   }
   return raster
 }
+
+export const ARTEN = {
+  praxis: { label: 'Praxis', icon: '⌨️', beschreibung: 'Selbst coden' },
+  theorie: { label: 'Theorie', icon: '📚', beschreibung: 'Tutorials, Vorlesungen, Lesen' },
+} as const
+
+/** Minuten je Art. */
+export function aufteilung(
+  eintraege: { art: 'praxis' | 'theorie'; dauer_minuten: number }[],
+): { praxis: number; theorie: number } {
+  const summe = { praxis: 0, theorie: 0 }
+  for (const e of eintraege) summe[e.art] += e.dauer_minuten
+  return summe
+}
+
+/**
+ * Macht aus einer Eingabe einen sicheren Link (nur http/https), sonst null.
+ * "youtube.com/watch?v=…" ohne Protokoll wird zu "https://youtube.com/…".
+ */
+export function sichererLink(eingabe: string | null | undefined): string | null {
+  const text = (eingabe ?? '').trim()
+  if (!text || /\s/.test(text)) return null
+  const mitProtokoll = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`
+  try {
+    const url = new URL(mitProtokoll)
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    if (!url.hostname.includes('.')) return null
+    return url.href.length <= 500 ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+/** Kurzform für die Anzeige: "youtube.com" */
+export function linkName(link: string): string {
+  try {
+    return new URL(link).hostname.replace(/^www\./, '')
+  } catch {
+    return link
+  }
+}
