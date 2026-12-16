@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { gueltigerGithubName } from './github'
 import { berechneStreak, zeitraumStart } from './auswertung'
 
 // Mittwoch, 16.12.2026 (lokale Zeit)
@@ -64,5 +65,18 @@ describe('berechneStreak', () => {
   it('zählt über den Wechsel zur Sommerzeit hinweg', () => {
     const s = berechneStreak(['2026-03-28', '2026-03-29', '2026-03-30'], new Date(2026, 2, 30))
     expect(s.aktuell).toBe(3)
+  })
+})
+
+describe('gueltigerGithubName', () => {
+  it('erlaubt normale Konto- und Organisationsnamen', () => {
+    expect(gueltigerGithubName('SinasPapier')).toBe(true)
+    expect(gueltigerGithubName('mein-konto-2')).toBe(true)
+  })
+  it('lehnt Pfade und Sonderzeichen ab', () => {
+    expect(gueltigerGithubName('a/b')).toBe(false)
+    expect(gueltigerGithubName('-start')).toBe(false)
+    expect(gueltigerGithubName('doppel--strich')).toBe(false)
+    expect(gueltigerGithubName('')).toBe(false)
   })
 })

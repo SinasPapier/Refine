@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
-import type { CodingSession } from '../../lib/types'
+import type { CodingProjekt, CodingSession } from '../../lib/types'
 import { formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { heuteIso } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
@@ -9,20 +9,39 @@ import Sterne from './Sterne'
 
 const MAX_KOMMENTAR = 500
 
+/** Vorbelegung, wenn die Session aus der Stoppuhr kommt. */
+export interface CodingVorgabe {
+  datum: string
+  minuten: number
+  projektId: string | null
+}
+
 /** Anlegen und Bearbeiten einer Coding-Session. */
 export default function CodingDialog({
   eintrag,
+  vorgabe,
+  projekte,
   onSchliessen,
   onGespeichert,
+  onVerwerfen,
 }: {
   /** null = neue Session */
   eintrag: CodingSession | null
+  vorgabe?: CodingVorgabe
+  projekte: CodingProjekt[]
   onSchliessen: () => void
-  onGespeichert: () => void
+  onGespeichert: () => void | Promise<void>
+  /** Nur bei der Stoppuhr: Zeit nicht speichern und Uhr anhalten. */
+  onVerwerfen?: () => void
 }) {
   const toast = useToast()
-  const [datum, setDatum] = useState(eintrag?.datum ?? heuteIso())
-  const [dauer, setDauer] = useState(eintrag ? minutenAlsText(eintrag.dauer_minuten) : '')
+  const [datum, setDatum] = useState(eintrag?.datum ?? vorgabe?.datum ?? heuteIso())
+  const [dauer, setDauer] = useState(() => {
+    if (eintrag) return minutenAlsText(eintrag.dauer_minuten)
+    if (vorgabe) return minutenAlsText(vorgabe.minuten)
+    return ''
+  })
+  const [projektId, setProjektId] = useState(eintrag?.projekt_id ?? vorgabe?.projektId ?? '')
   const [bewertung, setBewertung] = useState(eintrag?.bewertung ?? 0)
   const [kommentar, setKommentar] = useState(eintrag?.kommentar ?? '')
   const [speichert, setSpeichert] = useState(false)
@@ -46,6 +65,7 @@ export default function CodingDialog({
       dauer_minuten: minuten,
       bewertung,
       kommentar: kommentar.trim() || null,
+      projekt_id: projektId || null,
     }
     const { error } = eintrag
       ? await supabase.from('coding_sessions').update(felder).eq('id', eintrag.id)
@@ -57,7 +77,7 @@ export default function CodingDialog({
       return
     }
     toast(eintrag ? 'Session geändert.' : `${formatDauer(minuten)} Coding erfasst.`)
-    onGespeichert()
+    await onGespeichert()
     onSchliessen()
   }
 
@@ -77,7 +97,9 @@ export default function CodingDialog({
   return (
     <div className="modal-hintergrund" onClick={onSchliessen}>
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={speichern}>
-        <h2>{eintrag ? 'Session bearbeiten' : 'Coding-Session erfassen'}</h2>
+        <h2>
+          {eintrag ? 'Session bearbeiten' : vorgabe ? 'Wie war die Session?' : 'Coding-Session erfassen'}
+        </h2>
 
         <label>
           Datum
@@ -96,9 +118,24 @@ export default function CodingDialog({
             value={dauer}
             onChange={(e) => setDauer(e.target.value)}
             placeholder="1:30"
-            autoFocus
+            autoFocus={!vorgabe}
             required
           />
+        </label>
+
+        <label>
+          Projekt
+          <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
+            <option value="">— ohne Projekt —</option>
+            {projekte
+              .filter((p) => !p.archiviert || p.id === projektId)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.archiviert ? ' (archiviert)' : ''}
+                </option>
+              ))}
+          </select>
         </label>
 
         <div className="feld">
@@ -121,12 +158,16 @@ export default function CodingDialog({
             <button type="button" className="btn-ghost danger" onClick={loeschen}>
               Löschen
             </button>
+          ) : onVerwerfen ? (
+            <button type="button" className="btn-ghost danger" onClick={onVerwerfen}>
+              Verwerfen
+            </button>
           ) : (
             <span />
           )}
           <div className="modal-rechts">
             <button type="button" className="btn-ghost" onClick={onSchliessen}>
-              Abbrechen
+              {onVerwerfen ? 'Weiterlaufen' : 'Abbrechen'}
             </button>
             <button className="btn-primary" type="submit" disabled={speichert}>
               {speichert ? 'Speichert…' : 'Speichern'}

@@ -716,6 +716,22 @@ grant update (praefix, mit_jahr, reset_pro_jahr, stellen, zaehler, jahr)
 -- weil Abschnitt 5 vorher alle Regeln im Schema "public" entfernt.
 -- ############################################################################
 
+-- Eigene Projekte für die Coding-Sessions – von Hand angelegt oder aus
+-- GitHub übernommen. Getrennt von Kunden und Projekten der Agentur.
+create table if not exists public.coding_projekte (
+  id          uuid primary key default gen_random_uuid(),
+  nutzer_id   uuid not null default auth.uid()
+              references auth.users (id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 100),
+  -- "besitzer/repo", wenn das Projekt aus GitHub übernommen wurde.
+  github_repo text,
+  archiviert  boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+create unique index if not exists coding_projekte_name_eindeutig
+  on public.coding_projekte (nutzer_id, lower(name));
+
 create table if not exists public.coding_sessions (
   id            uuid primary key default gen_random_uuid(),
   nutzer_id     uuid not null default auth.uid()
@@ -730,28 +746,85 @@ create table if not exists public.coding_sessions (
 create index if not exists coding_sessions_nutzer_datum
   on public.coding_sessions (nutzer_id, datum desc);
 
+alter table public.coding_sessions
+  add column if not exists projekt_id uuid
+  references public.coding_projekte (id) on delete set null;
+
+-- Laufende Coding-Stoppuhr; eine pro Person, getrennt von der Arbeitszeit-Uhr.
+create table if not exists public.coding_laeuft (
+  nutzer_id    uuid primary key default auth.uid()
+               references auth.users (id) on delete cascade,
+  projekt_id   uuid references public.coding_projekte (id) on delete set null,
+  gestartet_am timestamptz not null default now()
+);
+
 -- Wer den Menüpunkt "Coding" sieht. Nur eine Anzeige-Frage: Geschützt sind
 -- die Einträge durch die Regeln unten, nicht durch diese Tabelle.
 create table if not exists public.coding_freigabe (
   nutzer_id uuid primary key references auth.users (id) on delete cascade
 );
 
+alter table public.coding_projekte enable row level security;
 alter table public.coding_sessions enable row level security;
+alter table public.coding_laeuft   enable row level security;
 alter table public.coding_freigabe enable row level security;
 
-create policy "coding_select" on public.coding_sessions
+create policy "coding_projekte_select" on public.coding_projekte
   for select to authenticated using (nutzer_id = auth.uid());
-create policy "coding_insert" on public.coding_sessions
+create policy "coding_projekte_insert" on public.coding_projekte
   for insert to authenticated with check (nutzer_id = auth.uid());
-create policy "coding_update" on public.coding_sessions
+create policy "coding_projekte_update" on public.coding_projekte
   for update to authenticated
   using (nutzer_id = auth.uid())
   with check (nutzer_id = auth.uid());
+create policy "coding_projekte_delete" on public.coding_projekte
+  for delete to authenticated using (nutzer_id = auth.uid());
+
+revoke all on public.coding_projekte from anon;
+grant select, insert, update, delete on public.coding_projekte to authenticated;
+
+create policy "coding_select" on public.coding_sessions
+  for select to authenticated using (nutzer_id = auth.uid());
+-- Ein Projekt darf nur zugeordnet werden, wenn es das eigene ist.
+create policy "coding_insert" on public.coding_sessions
+  for insert to authenticated
+  with check (
+    nutzer_id = auth.uid()
+    and (projekt_id is null or exists (
+      select 1 from public.coding_projekte p
+       where p.id = projekt_id and p.nutzer_id = auth.uid()))
+  );
+create policy "coding_update" on public.coding_sessions
+  for update to authenticated
+  using (nutzer_id = auth.uid())
+  with check (
+    nutzer_id = auth.uid()
+    and (projekt_id is null or exists (
+      select 1 from public.coding_projekte p
+       where p.id = projekt_id and p.nutzer_id = auth.uid()))
+  );
 create policy "coding_delete" on public.coding_sessions
   for delete to authenticated using (nutzer_id = auth.uid());
 
 revoke all on public.coding_sessions from anon;
 grant select, insert, update, delete on public.coding_sessions to authenticated;
+
+create policy "coding_laeuft_select" on public.coding_laeuft
+  for select to authenticated using (nutzer_id = auth.uid());
+create policy "coding_laeuft_insert" on public.coding_laeuft
+  for insert to authenticated
+  with check (
+    nutzer_id = auth.uid()
+    and (projekt_id is null or exists (
+      select 1 from public.coding_projekte p
+       where p.id = projekt_id and p.nutzer_id = auth.uid()))
+  );
+create policy "coding_laeuft_delete" on public.coding_laeuft
+  for delete to authenticated using (nutzer_id = auth.uid());
+
+revoke all on public.coding_laeuft from anon;
+revoke update on public.coding_laeuft from authenticated;
+grant select, insert, delete on public.coding_laeuft to authenticated;
 
 -- Die Freigabe sieht jede Person nur für sich selbst, und niemand kann sie
 -- sich über die App selbst erteilen.

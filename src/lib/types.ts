@@ -189,5 +189,24 @@ export interface CodingSession {
   /** 1 bis 5 Sterne */
   bewertung: number
   kommentar: string | null
+  projekt_id: string | null
   created_at: string
+}
+
+/** Eigenes Projekt für Coding-Sessions, von Hand oder aus GitHub. */
+export interface CodingProjekt {
+  id: string
+  nutzer_id: string
+  name: string
+  /** "besitzer/repo", wenn aus GitHub übernommen */
+  github_repo: string | null
+  archiviert: boolean
+  created_at: string
+}
+
+/** Laufende Coding-Stoppuhr (höchstens eine pro Person). */
+export interface CodingLaeuft {
+  nutzer_id: string
+  projekt_id: string | null
+  gestartet_am: string
 }
