@@ -97,7 +97,7 @@ export default function App() {
   const meineFarbe = farbeVon(session.user.id)
 
   return (
-    <div className="app-shell">
+    <div className={view === 'coding' ? 'app-shell coding-modus' : 'app-shell'}>
       <aside className="sidebar">
         <div className="brand">Agentur-App</div>
         <nav>
@@ -127,7 +127,8 @@ export default function App() {
       </aside>
 
       <main className="content">
-        <Timer onGebucht={() => setDatenStand((n) => n + 1)} />
+        {/* Im Coding-Bereich gibt es eine eigene Stoppuhr mit eigenen Projekten. */}
+        {view !== 'coding' && <Timer onGebucht={() => setDatenStand((n) => n + 1)} />}
 
         <div key={`${view}-${datenStand}`}>
           {view === 'dashboard' && <Dashboard />}
