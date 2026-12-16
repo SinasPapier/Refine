@@ -128,13 +128,13 @@ export default function ProjekteDialog({
   return (
     <div className="modal-hintergrund" onClick={onSchliessen}>
       <div className="modal breit" onClick={(e) => e.stopPropagation()}>
-        <h2>Meine Projekte</h2>
+        <h2>Projekte & Themen</h2>
 
         <form className="inline-form" onSubmit={anlegen}>
           <input
             value={neuerName}
             onChange={(e) => setNeuerName(e.target.value)}
-            placeholder="Neues Projekt, z. B. Refine"
+            placeholder="Projekt oder Thema, z. B. Refine oder Datenbanken"
             maxLength={100}
           />
           <button className="btn-primary" type="submit" disabled={!neuerName.trim()}>
@@ -143,7 +143,7 @@ export default function ProjekteDialog({
         </form>
 
         {aktive.length === 0 ? (
-          <p className="muted">Noch keine Projekte.</p>
+          <p className="muted">Noch keine Projekte oder Themen.</p>
         ) : (
           <ul className="coding-projekte">
             {aktive.map((p) => (

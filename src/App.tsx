@@ -39,7 +39,7 @@ const NAV: { key: View; label: string; icon: string }[] = [
 ]
 
 const CODING_NAV: { key: View; label: string; icon: string }[] = [
-  { key: 'coding', label: 'Coding', icon: '💻' },
+  { key: 'coding', label: 'Coding & Lernen', icon: '💻' },
 ]
 
 function NichtKonfiguriert() {

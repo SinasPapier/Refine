@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabase'
-import type { CodingProjekt, CodingSession } from '../../lib/types'
+import type { CodingProjekt, CodingSession, SessionArt } from '../../lib/types'
 import { formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { heuteIso } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
 import { minutenAlsText } from '../zeiten/ZeitDialog'
 import Sterne from './Sterne'
+import { ArtWahl } from './CodingUhr'
+import { sichererLink } from './auswertung'
 
 const MAX_KOMMENTAR = 500
 
@@ -14,6 +16,7 @@ export interface CodingVorgabe {
   datum: string
   minuten: number
   projektId: string | null
+  art: SessionArt
 }
 
 /** Anlegen und Bearbeiten einer Coding-Session. */
@@ -44,6 +47,8 @@ export default function CodingDialog({
   const [projektId, setProjektId] = useState(eintrag?.projekt_id ?? vorgabe?.projektId ?? '')
   const [bewertung, setBewertung] = useState(eintrag?.bewertung ?? 0)
   const [kommentar, setKommentar] = useState(eintrag?.kommentar ?? '')
+  const [art, setArt] = useState<SessionArt>(eintrag?.art ?? vorgabe?.art ?? 'praxis')
+  const [link, setLink] = useState(eintrag?.link ?? '')
   const [speichert, setSpeichert] = useState(false)
 
   async function speichern(e: FormEvent) {
@@ -58,6 +63,13 @@ export default function CodingDialog({
       return
     }
 
+    // Link nur bei Theorie; ungültige Eingaben nicht stillschweigend verwerfen.
+    const sicher = art === 'theorie' ? sichererLink(link) : null
+    if (art === 'theorie' && link.trim() && !sicher) {
+      toast('Der Link sieht nicht gültig aus (z. B. youtube.com/…).', 'fehler')
+      return
+    }
+
     setSpeichert(true)
     // nutzer_id setzt die Datenbank selbst (auth.uid()).
     const felder = {
@@ -66,6 +78,8 @@ export default function CodingDialog({
       bewertung,
       kommentar: kommentar.trim() || null,
       projekt_id: projektId || null,
+      art,
+      link: sicher,
     }
     const { error } = eintrag
       ? await supabase.from('coding_sessions').update(felder).eq('id', eintrag.id)
@@ -76,7 +90,7 @@ export default function CodingDialog({
       toast('Speichern fehlgeschlagen.', 'fehler')
       return
     }
-    toast(eintrag ? 'Session geändert.' : `${formatDauer(minuten)} Coding erfasst.`)
+    toast(eintrag ? 'Session geändert.' : `${formatDauer(minuten)} ${art === 'praxis' ? 'Coding' : 'Lernen'} erfasst.`)
     await onGespeichert()
     onSchliessen()
   }
@@ -98,8 +112,10 @@ export default function CodingDialog({
     <div className="modal-hintergrund" onClick={onSchliessen}>
       <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={speichern}>
         <h2>
-          {eintrag ? 'Session bearbeiten' : vorgabe ? 'Wie war die Session?' : 'Coding-Session erfassen'}
+          {eintrag ? 'Session bearbeiten' : vorgabe ? 'Wie war die Session?' : 'Session nachtragen'}
         </h2>
+
+        <ArtWahl wert={art} onChange={setArt} />
 
         <label>
           Datum
@@ -124,7 +140,7 @@ export default function CodingDialog({
         </label>
 
         <label>
-          Projekt
+          Projekt oder Thema
           <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
             <option value="">— ohne Projekt —</option>
             {projekte
@@ -138,8 +154,25 @@ export default function CodingDialog({
           </select>
         </label>
 
+        {art === 'theorie' && (
+          <label>
+            Link zum Tutorial oder Video (optional)
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="z. B. youtube.com/watch?v=…"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </label>
+        )}
+
         <div className="feld">
-          <span className="feld-label">Wie lief es?</span>
+          <span className="feld-label">
+            {art === 'praxis' ? 'Wie lief es?' : 'Wie hilfreich war es?'}
+          </span>
           <Sterne wert={bewertung} onChange={setBewertung} />
         </div>
 
@@ -149,7 +182,11 @@ export default function CodingDialog({
             value={kommentar}
             onChange={(e) => setKommentar(e.target.value)}
             maxLength={MAX_KOMMENTAR}
-            placeholder="z. B. Bug endlich gefunden, gut im Flow"
+            placeholder={
+              art === 'praxis'
+                ? 'z. B. Bug endlich gefunden, gut im Flow'
+                : 'z. B. super erklärt, endlich Rekursion verstanden'
+            }
           />
         </label>
 
