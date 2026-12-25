@@ -241,6 +241,20 @@ export default function Coding() {
 
   return (
     <div className="coding">
+      {geladen ? (
+        <CodingUhr
+          laeuft={laeuft}
+          projekte={projekte}
+          onStart={uhrStarten}
+          onStopp={uhrStoppen}
+          onProjekteVerwalten={() => setProjekteOffen(true)}
+        />
+      ) : (
+        <div className="timer-bar coding-uhr timer-platzhalter">
+          <Laedt zeilen={1} />
+        </div>
+      )}
+
       <section className="coding-buehne">
         <div className="coding-kopfzeile">
           <h1 className={streak.aktuell > 99 ? 'serie lang' : 'serie'}>
@@ -272,20 +286,6 @@ export default function Coding() {
           <div className="stadt-platzhalter" />
         )}
       </section>
-
-      {geladen ? (
-        <CodingUhr
-          laeuft={laeuft}
-          projekte={projekte}
-          onStart={uhrStarten}
-          onStopp={uhrStoppen}
-          onProjekteVerwalten={() => setProjekteOffen(true)}
-        />
-      ) : (
-        <div className="timer-bar coding-uhr timer-platzhalter">
-          <Laedt zeilen={1} />
-        </div>
-      )}
 
       <div className="coding-inhalt">
         <div className="coding-filter">
