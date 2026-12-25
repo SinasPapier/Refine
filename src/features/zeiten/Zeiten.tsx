@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Clock, Pencil, Plus, Split } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Arbeitszeit } from '../../lib/types'
 import { formatDatum, formatDauer } from '../../lib/format'
 import { uhrzeit } from '../../lib/datum'
+import { IconKnopf, Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
 import { useAuth } from '../auth/useAuth'
 import { useProfiles } from '../profile/ProfileProvider'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
@@ -15,6 +17,7 @@ export default function Zeiten() {
   const { aktiveProjekte, projektLabel, bezeichnungVon } = useStammdaten()
 
   const [zeiten, setZeiten] = useState<Arbeitszeit[]>([])
+  const [geladen, setGeladen] = useState(false)
   const [dialog, setDialog] = useState<null | Arbeitszeit | 'neu'>(null)
   const [aufteilen, setAufteilen] = useState<Arbeitszeit | null>(null)
 
@@ -36,6 +39,7 @@ export default function Zeiten() {
       .order('created_at', { ascending: false })
       .limit(500)
     setZeiten((data as Arbeitszeit[]) ?? [])
+    setGeladen(true)
   }, [])
 
   useEffect(() => {
@@ -58,16 +62,15 @@ export default function Zeiten() {
 
   return (
     <div>
-      <div className="seiten-kopf">
-        <h1>Arbeitszeiten</h1>
-        <button className="btn-primary" onClick={() => setDialog('neu')}>
-          + Zeit erfassen
-        </button>
-      </div>
-      <p className="muted">
-        Für laufende Arbeit einfach oben die Stoppuhr starten – der Eintrag
-        entsteht dann automatisch.
-      </p>
+      <SeitenKopf
+        titel="Arbeitszeiten"
+        text="Für laufende Arbeit einfach oben die Stoppuhr starten – der Eintrag entsteht dann automatisch."
+        aktion={
+          <button className="btn-primary" onClick={() => setDialog('neu')}>
+            <Plus size={17} aria-hidden /> Zeit erfassen
+          </button>
+        }
+      />
 
       <div className="card">
         <div className="filter-row">
@@ -107,8 +110,14 @@ export default function Zeiten() {
           Summe: <strong>{formatDauer(summe)}</strong> ({gefiltert.length} Einträge)
         </div>
 
-        {gefiltert.length === 0 ? (
-          <p className="muted">Keine Einträge im gewählten Filter.</p>
+        {!geladen ? (
+          <Laedt />
+        ) : gefiltert.length === 0 ? (
+          <Leer icon={Clock} titel="Keine Einträge">
+            {zeiten.length === 0
+              ? 'Starte die Stoppuhr oder trage deine erste Zeit nach.'
+              : 'Für diesen Filter gibt es nichts – versuch einen anderen Zeitraum.'}
+          </Leer>
         ) : (
           <div className="table-wrap">
             <table>
@@ -135,7 +144,7 @@ export default function Zeiten() {
                           <span className="muted small"> · {uhrzeit(z.start_zeit)}</span>
                         )}
                       </td>
-                      <td>
+                      <td className="nowrap">
                         <span
                           className="punkt"
                           style={{ background: farbeVon(z.gesellschafter_id) }}
@@ -164,16 +173,16 @@ export default function Zeiten() {
                         <div className="aktionen">
                           {eigen && (
                             <>
-                              <button className="btn-ghost small" onClick={() => setDialog(z)}>
-                                Bearbeiten
-                              </button>
-                              <button
-                                className="btn-ghost small"
+                              <IconKnopf
+                                icon={Pencil}
+                                text="Bearbeiten"
+                                onClick={() => setDialog(z)}
+                              />
+                              <IconKnopf
+                                icon={Split}
+                                text="Auf mehrere Tätigkeiten aufteilen"
                                 onClick={() => setAufteilen(z)}
-                                title="Auf mehrere Tätigkeiten aufteilen"
-                              >
-                                Aufteilen
-                              </button>
+                              />
                             </>
                           )}
                         </div>

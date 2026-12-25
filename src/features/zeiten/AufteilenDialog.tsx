@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Arbeitszeit } from '../../lib/types'
 import { formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { useToast } from '../../components/Toast'
+import { IconKnopf } from '../../components/Bausteine'
+import Dialog from '../../components/Dialog'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
 import { minutenAlsText } from './ZeitDialog'
 
@@ -95,88 +98,88 @@ export default function AufteilenDialog({
   }
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <div className="modal breit" onClick={(e) => e.stopPropagation()}>
-        <h2>Buchung aufteilen</h2>
-        <p className="muted small">
-          Gesamtdauer {formatDauer(eintrag.dauer_minuten)} – verteile sie auf mehrere
-          Tätigkeiten. Die Summe muss der ursprünglichen Dauer entsprechen.
-        </p>
-
-        {teile.map((t, i) => (
-          <div className="teil-zeile" key={i}>
-            <input
-              className="teil-dauer"
-              value={t.dauer}
-              onChange={(e) => aendern(i, { dauer: e.target.value })}
-              placeholder="1:30"
-              aria-label={`Dauer Teil ${i + 1}`}
-            />
-            <select
-              value={t.taetigkeit}
-              onChange={(e) => aendern(i, { taetigkeit: e.target.value })}
-              aria-label={`Tätigkeit Teil ${i + 1}`}
-            >
-              <option value="">— nicht zugeordnet —</option>
-              {saetze.map((s) => (
-                <option key={s.schluessel} value={s.schluessel}>
-                  {s.bezeichnung} · {s.satz} €
-                </option>
-              ))}
-            </select>
-            <input
-              value={t.beschreibung}
-              onChange={(e) => aendern(i, { beschreibung: e.target.value })}
-              placeholder="Beschreibung"
-              aria-label={`Beschreibung Teil ${i + 1}`}
-            />
-            {teile.length > 2 && (
-              <button
-                className="btn-ghost small danger"
-                onClick={() => setTeile((alt) => alt.filter((_, idx) => idx !== i))}
-                aria-label="Teil entfernen"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
-
-        <div className="teil-fuss">
+    <Dialog
+      titel="Buchung aufteilen"
+      breit
+      onSchliessen={onSchliessen}
+      aktionen={
+        <>
+          <button className="btn-ghost" onClick={onSchliessen}>
+            Abbrechen
+          </button>
           <button
-            className="btn-ghost small"
-            onClick={() =>
-              setTeile((t) => [...t, { dauer: '', taetigkeit: '', beschreibung: '' }])
+            className="btn-primary"
+            onClick={speichern}
+            disabled={!passt || speichert}
+            title={
+              !passt ? 'Die Summe muss der ursprünglichen Dauer entsprechen' : undefined
             }
           >
-            + Weitere Zeile
+            {speichert ? 'Teilt auf…' : 'Aufteilen'}
           </button>
-          <span className={rest === 0 ? 'rest ok' : 'rest offen'}>
-            {rest === 0
-              ? '✓ Summe stimmt'
-              : rest > 0
-                ? `noch ${formatDauer(rest)} zu verteilen`
-                : `${formatDauer(-rest)} zu viel`}
-          </span>
-        </div>
+        </>
+      }
+    >
+      <p className="muted small">
+        Gesamtdauer {formatDauer(eintrag.dauer_minuten)} – verteile sie auf mehrere
+        Tätigkeiten. Die Summe muss der ursprünglichen Dauer entsprechen.
+      </p>
 
-        <div className="modal-aktionen">
-          <span />
-          <div className="modal-rechts">
-            <button className="btn-ghost" onClick={onSchliessen}>
-              Abbrechen
-            </button>
-            <button
-              className="btn-primary"
-              onClick={speichern}
-              disabled={!passt || speichert}
-              title={!passt ? 'Die Summe muss der ursprünglichen Dauer entsprechen' : undefined}
-            >
-              {speichert ? 'Teilt auf…' : 'Aufteilen'}
-            </button>
-          </div>
+      {teile.map((t, i) => (
+        <div className="teil-zeile" key={i}>
+          <input
+            className="teil-dauer"
+            value={t.dauer}
+            onChange={(e) => aendern(i, { dauer: e.target.value })}
+            placeholder="1:30"
+            aria-label={`Dauer Teil ${i + 1}`}
+          />
+          <select
+            value={t.taetigkeit}
+            onChange={(e) => aendern(i, { taetigkeit: e.target.value })}
+            aria-label={`Tätigkeit Teil ${i + 1}`}
+          >
+            <option value="">Nicht zugeordnet</option>
+            {saetze.map((s) => (
+              <option key={s.schluessel} value={s.schluessel}>
+                {s.bezeichnung} · {s.satz} €
+              </option>
+            ))}
+          </select>
+          <input
+            value={t.beschreibung}
+            onChange={(e) => aendern(i, { beschreibung: e.target.value })}
+            placeholder="Beschreibung"
+            aria-label={`Beschreibung Teil ${i + 1}`}
+          />
+          {teile.length > 2 && (
+            <IconKnopf
+              icon={Trash2}
+              text="Teil entfernen"
+              gefahr
+              onClick={() => setTeile((alt) => alt.filter((_, idx) => idx !== i))}
+            />
+          )}
         </div>
+      ))}
+
+      <div className="teil-fuss">
+        <button
+          className="btn-ghost small"
+          onClick={() =>
+            setTeile((t) => [...t, { dauer: '', taetigkeit: '', beschreibung: '' }])
+          }
+        >
+          + Weitere Zeile
+        </button>
+        <span className={rest === 0 ? 'rest ok' : 'rest offen'}>
+          {rest === 0
+            ? 'Summe stimmt'
+            : rest > 0
+              ? `noch ${formatDauer(rest)} zu verteilen`
+              : `${formatDauer(-rest)} zu viel`}
+        </span>
       </div>
-    </div>
+    </Dialog>
   )
 }

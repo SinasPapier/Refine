@@ -4,7 +4,10 @@ import type { CodingProjekt, CodingSession, SessionArt } from '../../lib/types'
 import { formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { heuteIso } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
+import { useBestaetigung } from '../../components/Bestaetigung'
+import Dialog from '../../components/Dialog'
 import { minutenAlsText } from '../zeiten/ZeitDialog'
+import { DatumFeld, DauerFeld } from '../zeiten/ZeitFelder'
 import Sterne from './Sterne'
 import { ArtWahl } from './CodingUhr'
 import { sichererLink } from './auswertung'
@@ -38,13 +41,16 @@ export default function CodingDialog({
   onVerwerfen?: () => void
 }) {
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
   const [datum, setDatum] = useState(eintrag?.datum ?? vorgabe?.datum ?? heuteIso())
   const [dauer, setDauer] = useState(() => {
     if (eintrag) return minutenAlsText(eintrag.dauer_minuten)
     if (vorgabe) return minutenAlsText(vorgabe.minuten)
     return ''
   })
-  const [projektId, setProjektId] = useState(eintrag?.projekt_id ?? vorgabe?.projektId ?? '')
+  const [projektId, setProjektId] = useState(
+    eintrag?.projekt_id ?? vorgabe?.projektId ?? '',
+  )
   const [bewertung, setBewertung] = useState(eintrag?.bewertung ?? 0)
   const [kommentar, setKommentar] = useState(eintrag?.kommentar ?? '')
   const [art, setArt] = useState<SessionArt>(eintrag?.art ?? vorgabe?.art ?? 'praxis')
@@ -90,14 +96,23 @@ export default function CodingDialog({
       toast('Speichern fehlgeschlagen.', 'fehler')
       return
     }
-    toast(eintrag ? 'Session geändert.' : `${formatDauer(minuten)} ${art === 'praxis' ? 'Coding' : 'Lernen'} erfasst.`)
+    toast(
+      eintrag
+        ? 'Session geändert.'
+        : `${formatDauer(minuten)} ${art === 'praxis' ? 'Coding' : 'Lernen'} erfasst.`,
+    )
     await onGespeichert()
     onSchliessen()
   }
 
   async function loeschen() {
     if (!eintrag) return
-    if (!confirm('Diese Session löschen?')) return
+    const ja = await bestaetigen({
+      titel: 'Session löschen?',
+      text: 'Sie zählt danach nicht mehr für deinen Streak.',
+      knopf: 'Löschen',
+    })
+    if (!ja) return
     const { error } = await supabase.from('coding_sessions').delete().eq('id', eintrag.id)
     if (error) {
       toast('Löschen fehlgeschlagen.', 'fehler')
@@ -109,110 +124,105 @@ export default function CodingDialog({
   }
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={speichern}>
-        <h2>
-          {eintrag ? 'Session bearbeiten' : vorgabe ? 'Wie war die Session?' : 'Session nachtragen'}
-        </h2>
+    <Dialog
+      titel={
+        eintrag
+          ? 'Session bearbeiten'
+          : vorgabe
+            ? 'Wie war die Session?'
+            : 'Session nachtragen'
+      }
+      onSchliessen={onSchliessen}
+      onAbsenden={speichern}
+      links={
+        eintrag ? (
+          <button type="button" className="btn-ghost danger" onClick={loeschen}>
+            Löschen
+          </button>
+        ) : onVerwerfen ? (
+          <button type="button" className="btn-ghost danger" onClick={onVerwerfen}>
+            Verwerfen
+          </button>
+        ) : undefined
+      }
+      aktionen={
+        <>
+          <button type="button" className="btn-ghost" onClick={onSchliessen}>
+            {onVerwerfen ? 'Weiterlaufen' : 'Abbrechen'}
+          </button>
+          <button className="btn-primary" type="submit" disabled={speichert}>
+            {speichert ? 'Speichert…' : 'Speichern'}
+          </button>
+        </>
+      }
+    >
+      <ArtWahl wert={art} onChange={setArt} />
 
-        <ArtWahl wert={art} onChange={setArt} />
+      <div className="feld-reihe">
+        <DatumFeld
+          wert={datum}
+          onChange={setDatum}
+          max={heuteIso()}
+          schnellwahl={!vorgabe}
+        />
+        <DauerFeld
+          wert={dauer}
+          onChange={setDauer}
+          schnellwahl={!vorgabe}
+          autoFocus={!vorgabe}
+        />
+      </div>
 
-        <div className="feld-reihe">
-          <label>
-            Datum
-            <input
-              type="date"
-              value={datum}
-              max={heuteIso()}
-              onChange={(e) => setDatum(e.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Dauer
-            <input
-              value={dauer}
-              onChange={(e) => setDauer(e.target.value)}
-              placeholder="1:30 oder 1,5"
-              autoFocus={!vorgabe}
-              required
-            />
-          </label>
-        </div>
+      <label>
+        Projekt oder Thema
+        <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
+          <option value="">Ohne Projekt</option>
+          {projekte
+            .filter((p) => !p.archiviert || p.id === projektId)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.archiviert ? ' (archiviert)' : ''}
+              </option>
+            ))}
+        </select>
+      </label>
 
+      {art === 'theorie' && (
         <label>
-          Projekt oder Thema
-          <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
-            <option value="">— ohne Projekt —</option>
-            {projekte
-              .filter((p) => !p.archiviert || p.id === projektId)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.archiviert ? ' (archiviert)' : ''}
-                </option>
-              ))}
-          </select>
-        </label>
-
-        {art === 'theorie' && (
-          <label>
-            Link zum Tutorial oder Video (optional)
-            <input
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              placeholder="z. B. youtube.com/watch?v=…"
-              inputMode="url"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </label>
-        )}
-
-        <div className="feld">
-          <span className="feld-label">
-            {art === 'praxis' ? 'Wie lief es?' : 'Wie hilfreich war es?'}
-          </span>
-          <Sterne wert={bewertung} onChange={setBewertung} />
-        </div>
-
-        <label>
-          Warum diese Bewertung?
-          <textarea
-            value={kommentar}
-            onChange={(e) => setKommentar(e.target.value)}
-            maxLength={MAX_KOMMENTAR}
-            placeholder={
-              art === 'praxis'
-                ? 'z. B. Bug endlich gefunden, gut im Flow'
-                : 'z. B. super erklärt, endlich Rekursion verstanden'
-            }
+          Link zum Tutorial oder Video (optional)
+          <input
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            placeholder="z. B. youtube.com/watch?v=…"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
           />
         </label>
+      )}
 
-        <div className="modal-aktionen">
-          {eintrag ? (
-            <button type="button" className="btn-ghost danger" onClick={loeschen}>
-              Löschen
-            </button>
-          ) : onVerwerfen ? (
-            <button type="button" className="btn-ghost danger" onClick={onVerwerfen}>
-              Verwerfen
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="modal-rechts">
-            <button type="button" className="btn-ghost" onClick={onSchliessen}>
-              {onVerwerfen ? 'Weiterlaufen' : 'Abbrechen'}
-            </button>
-            <button className="btn-primary" type="submit" disabled={speichert}>
-              {speichert ? 'Speichert…' : 'Speichern'}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+      <div className="feld">
+        <span className="feld-label">
+          {art === 'praxis' ? 'Wie lief es?' : 'Wie hilfreich war es?'}
+        </span>
+        <Sterne wert={bewertung} onChange={setBewertung} />
+      </div>
+
+      <label>
+        Warum diese Bewertung?
+        <textarea
+          value={kommentar}
+          onChange={(e) => setKommentar(e.target.value)}
+          maxLength={MAX_KOMMENTAR}
+          placeholder={
+            art === 'praxis'
+              ? 'z. B. Bug endlich gefunden, gut im Flow'
+              : 'z. B. super erklärt, endlich Rekursion verstanden'
+          }
+        />
+      </label>
+    </Dialog>
   )
 }

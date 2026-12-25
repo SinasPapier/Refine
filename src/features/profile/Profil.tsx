@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import type { Firma } from '../../lib/types'
 import { FARBEN, STANDARD_FARBE } from '../../lib/types'
 import { ibanNormalisieren, ibanPruefsummeStimmt } from '../../lib/girocode'
+import { SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
 import { useProfiles } from './ProfileProvider'
@@ -80,7 +81,7 @@ export default function Profil({
     <form className="profil-form" onSubmit={speichern}>
       {begruessung ? (
         <>
-          <h1>Willkommen! 👋</h1>
+          <h1>Willkommen!</h1>
           <p className="muted">
             Wie sollen dich deine Mitgesellschafter in der App sehen? Name und
             Farbe kannst du später jederzeit ändern.
@@ -166,7 +167,7 @@ export default function Profil({
 
   return (
     <div>
-      <h1>Einstellungen</h1>
+      <SeitenKopf titel="Einstellungen" />
       <div className="card">{inhalt}</div>
       <FirmaKarte istAdmin={meinProfil?.ist_admin ?? false} />
     </div>

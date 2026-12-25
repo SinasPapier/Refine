@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Code2, ExternalLink, Flame, Lock, Pencil, Plus, Star } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { CodingLaeuft, CodingProjekt, CodingSession, SessionArt } from '../../lib/types'
 import { formatDatum, formatDauer } from '../../lib/format'
 import { isoDatum } from '../../lib/datum'
+import { IconKnopf, Laedt, Leer } from '../../components/Bausteine'
+import { useBestaetigung } from '../../components/Bestaetigung'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
 import {
@@ -17,6 +20,7 @@ import {
   type Zeitraum,
 } from './auswertung'
 import CodingDialog, { type CodingVorgabe } from './CodingDialog'
+import ArtIcon from './ArtIcon'
 import CodingUhr from './CodingUhr'
 import ProjekteDialog from './ProjekteDialog'
 import Sterne from './Sterne'
@@ -75,12 +79,12 @@ function Aufteilung({ praxis, theorie }: { praxis: number; theorie: number }) {
       <div className="aufteilung-legende">
         <span>
           <span className="aufteilung-punkt art-praxis" aria-hidden />
-          {ARTEN.praxis.icon} Praxis <strong>{formatDauer(praxis)}</strong>
+          <ArtIcon art="praxis" /> Praxis <strong>{formatDauer(praxis)}</strong>
           <span className="muted"> · {pPraxis} %</span>
         </span>
         <span>
           <span className="aufteilung-punkt art-theorie" aria-hidden />
-          {ARTEN.theorie.icon} Theorie <strong>{formatDauer(theorie)}</strong>
+          <ArtIcon art="theorie" /> Theorie <strong>{formatDauer(theorie)}</strong>
           <span className="muted"> · {pTheorie} %</span>
         </span>
       </div>
@@ -108,6 +112,17 @@ function Aufteilung({ praxis, theorie }: { praxis: number; theorie: number }) {
   )
 }
 
+/**
+ * Stand des letzten Besuchs. Damit steht beim erneuten Öffnen sofort alles da,
+ * statt kurz „0 Tage" zu zeigen; aktualisiert wird im Hintergrund.
+ */
+let letzterStand: {
+  uid: string
+  sessions: CodingSession[]
+  projekte: CodingProjekt[]
+  laeuft: CodingLaeuft | null
+} | null = null
+
 /** Filterwert für Sessions ohne Projekt. */
 const OHNE_PROJEKT = '-'
 
@@ -118,11 +133,13 @@ const OHNE_PROJEKT = '-'
 export default function Coding() {
   const { session } = useAuth()
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
   const uid = session?.user.id
-  const [sessions, setSessions] = useState<CodingSession[]>([])
-  const [projekte, setProjekte] = useState<CodingProjekt[]>([])
-  const [laeuft, setLaeuft] = useState<CodingLaeuft | null>(null)
-  const [geladen, setGeladen] = useState(false)
+  const [gemerkt] = useState(() => (letzterStand?.uid === uid ? letzterStand : null))
+  const [sessions, setSessions] = useState<CodingSession[]>(gemerkt?.sessions ?? [])
+  const [projekte, setProjekte] = useState<CodingProjekt[]>(gemerkt?.projekte ?? [])
+  const [laeuft, setLaeuft] = useState<CodingLaeuft | null>(gemerkt?.laeuft ?? null)
+  const [geladen, setGeladen] = useState(gemerkt !== null)
   const [zeitraum, setZeitraum] = useState<Zeitraum>('woche')
   const [filterProjekt, setFilterProjekt] = useState('')
   const [filterArt, setFilterArt] = useState<'' | SessionArt>('')
@@ -148,9 +165,16 @@ export default function Coding() {
       ...x,
       art: x.art === 'theorie' ? 'theorie' : 'praxis',
     })
-    setSessions(((s.data as CodingSession[]) ?? []).map(mitArt))
-    setProjekte((p.data as CodingProjekt[]) ?? [])
-    setLaeuft(l.data ? mitArt(l.data as CodingLaeuft) : null)
+    const stand = {
+      uid,
+      sessions: ((s.data as CodingSession[]) ?? []).map(mitArt),
+      projekte: (p.data as CodingProjekt[]) ?? [],
+      laeuft: l.data ? mitArt(l.data as CodingLaeuft) : null,
+    }
+    letzterStand = stand
+    setSessions(stand.sessions)
+    setProjekte(stand.projekte)
+    setLaeuft(stand.laeuft)
     setGeladen(true)
   }, [uid])
 
@@ -196,7 +220,12 @@ export default function Coding() {
   }
 
   async function uhrVerwerfen() {
-    if (!confirm('Die gestoppte Zeit verwerfen, ohne sie zu speichern?')) return
+    const ja = await bestaetigen({
+      titel: 'Gestoppte Zeit verwerfen?',
+      text: 'Die Uhr wird angehalten und die Session nicht gespeichert.',
+      knopf: 'Verwerfen',
+    })
+    if (!ja) return
     setUhrDialog(null)
     await uhrBeenden()
     toast('Stoppuhr verworfen.')
@@ -235,8 +264,8 @@ export default function Coding() {
     .reduce((sum, s) => sum + s.dauer_minuten, 0)
   const unterzeile = laeuft
     ? laeuft.art === 'praxis'
-      ? 'Die Uhr läuft – viel Erfolg beim Coden! ✨'
-      : 'Die Uhr läuft – viel Spaß beim Lernen! ✨'
+      ? 'Die Uhr läuft – viel Erfolg beim Coden!'
+      : 'Die Uhr läuft – viel Spaß beim Lernen!'
     : streak.heuteErledigt
       ? `Heute schon ${formatDauer(heuteMinuten)} drangeblieben. Stark!`
       : streak.aktuell > 0
@@ -247,40 +276,48 @@ export default function Coding() {
     <div className="coding">
       <header className="coding-hero">
         <div>
-          <div className="coding-eyebrow">~/coding · 🔒 nur für dich</div>
+          <div className="coding-eyebrow">
+            <Lock size={13} aria-hidden /> Nur für dich sichtbar
+          </div>
           <h1 className="coding-titel">Coding &amp; Lernen</h1>
-          {geladen && <p className="coding-unterzeile">{unterzeile}</p>}
+          <p className="coding-unterzeile">{geladen ? unterzeile : '\u00a0'}</p>
         </div>
         <div className="aktionen">
           <button className="btn-ghost" onClick={() => setProjekteOffen(true)}>
             Projekte
           </button>
           <button className="btn-primary" onClick={() => setDialog('neu')}>
-            + Nachtragen
+            <Plus size={17} aria-hidden /> Nachtragen
           </button>
         </div>
       </header>
 
-      <CodingUhr
-        laeuft={laeuft}
-        projekte={projekte}
-        onStart={uhrStarten}
-        onStopp={uhrStoppen}
-        onProjekteVerwalten={() => setProjekteOffen(true)}
-      />
+      {geladen ? (
+        <CodingUhr
+          laeuft={laeuft}
+          projekte={projekte}
+          onStart={uhrStarten}
+          onStopp={uhrStoppen}
+          onProjekteVerwalten={() => setProjekteOffen(true)}
+        />
+      ) : (
+        <div className="timer-bar coding-uhr timer-platzhalter">
+          <Laedt zeilen={1} />
+        </div>
+      )}
 
       <div className="coding-oben">
         <div className="kpi kpi-streak">
           <div className="kpi-label">Aktueller Streak</div>
           <div className="streak-zahl">
             <span className={streak.aktuell > 0 ? 'streak-flamme an' : 'streak-flamme'} aria-hidden>
-              🔥
+              <Flame size={34} />
             </span>
-            <span className="streak-wert">{streak.aktuell}</span>
+            <span className="streak-wert">{geladen ? streak.aktuell : '–'}</span>
             <span className="streak-einheit">{streak.aktuell === 1 ? 'Tag' : 'Tage'}</span>
           </div>
           <div className="streak-rekord">
-            Rekord: <strong>{tageText(streak.laengste)}</strong>
+            Rekord: <strong>{geladen ? tageText(streak.laengste) : '–'}</strong>
           </div>
         </div>
         <Aktivitaet sessions={sessions} />
@@ -319,7 +356,13 @@ export default function Coding() {
               className={filterArt === a ? 'seg active' : 'seg'}
               onClick={() => setFilterArt(a)}
             >
-              {a ? `${ARTEN[a].icon} ${ARTEN[a].label}` : 'Alles'}
+              {a ? (
+                <>
+                  <ArtIcon art={a} /> {ARTEN[a].label}
+                </>
+              ) : (
+                'Alles'
+              )}
             </button>
           ))}
         </div>
@@ -330,11 +373,11 @@ export default function Coding() {
       <div className="kpi-row drei">
         <div className="kpi">
           <div className="kpi-label">Zeit</div>
-          <div className="kpi-value">{formatDauer(summe)}</div>
+          <div className="kpi-value">{geladen ? formatDauer(summe) : '–'}</div>
         </div>
         <div className="kpi">
           <div className="kpi-label">Sessions</div>
-          <div className="kpi-value">{gefiltert.length}</div>
+          <div className="kpi-value">{geladen ? gefiltert.length : '–'}</div>
         </div>
         <div className="kpi">
           <div className="kpi-label">Ø Bewertung</div>
@@ -342,7 +385,7 @@ export default function Coding() {
             {gefiltert.length ? (
               <>
                 {schnitt.toLocaleString('de-DE', { maximumFractionDigits: 1 })}{' '}
-                <span className="stern an">★</span>
+                <Star size={20} className="stern an" fill="currentColor" aria-hidden />
               </>
             ) : (
               '—'
@@ -353,9 +396,13 @@ export default function Coding() {
 
       <div className="card">
         {!geladen ? (
-          <p className="muted">Lädt…</p>
+          <Laedt />
         ) : gefiltert.length === 0 ? (
-          <p className="muted">Keine Sessions in diesem Zeitraum.</p>
+          <Leer icon={Code2} titel="Keine Sessions">
+            {sessions.length === 0
+              ? 'Starte oben die Uhr – die erste Session eröffnet deinen Streak.'
+              : 'In diesem Zeitraum gibt es nichts – versuch einen anderen Filter.'}
+          </Leer>
         ) : (
           <ul className="coding-liste">
             {gefiltert.map((s) => (
@@ -366,7 +413,7 @@ export default function Coding() {
                     title={ARTEN[s.art].label}
                     aria-label={ARTEN[s.art].label}
                   >
-                    {ARTEN[s.art].icon}
+                    <ArtIcon art={s.art} />
                   </span>
                   <span className="coding-datum">{formatDatum(s.datum)}</span>
                   <strong className="coding-dauer">{formatDauer(s.dauer_minuten)}</strong>
@@ -374,9 +421,7 @@ export default function Coding() {
                   {projektName(s.projekt_id) && (
                     <span className="coding-projekt-chip">{projektName(s.projekt_id)}</span>
                   )}
-                  <button className="btn-ghost small" onClick={() => setDialog(s)}>
-                    Bearbeiten
-                  </button>
+                  <IconKnopf icon={Pencil} text="Session bearbeiten" onClick={() => setDialog(s)} />
                 </div>
                 {s.kommentar && <p className="coding-kommentar">{s.kommentar}</p>}
                 {sichererLink(s.link) && (
@@ -386,7 +431,7 @@ export default function Coding() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    ▶ {linkName(sichererLink(s.link)!)} öffnen ↗
+                    {linkName(sichererLink(s.link)!)} öffnen <ExternalLink size={14} aria-hidden />
                   </a>
                 )}
               </li>

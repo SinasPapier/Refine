@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Play, Square } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { LaufendeZeit } from '../../lib/types'
 import { formatDatum, formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { isoDatum, uhrzeit } from '../../lib/datum'
 import { pruefeBuchung } from '../../lib/pruefung'
 import { useToast } from '../../components/Toast'
+import { Laedt } from '../../components/Bausteine'
+import Dialog from '../../components/Dialog'
+import { useBestaetigung } from '../../components/Bestaetigung'
 import { useAuth } from '../auth/useAuth'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
+import { DauerFeld, ZuordnungFelder, type Zuordnung } from '../zeiten/ZeitFelder'
 
 /** Ab hier weist die Leiste sichtbar darauf hin, dass die Uhr lange läuft. */
 export const WARNGRENZE_MINUTEN = 6 * 60
@@ -27,7 +32,14 @@ function stoppuhrAnzeige(sekunden: number): string {
   return `${zwei(h)}:${zwei(m)}:${zwei(s)}`
 }
 
-export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
+export default function Timer({
+  onGebucht,
+  versteckt = false,
+}: {
+  onGebucht?: () => void
+  /** Im Coding-Bereich: läuft weiter, zeigt aber nichts an. */
+  versteckt?: boolean
+}) {
   const { session } = useAuth()
   const {
     aktiveKunden,
@@ -40,6 +52,7 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
     istInternesProjekt,
   } = useStammdaten()
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
 
   const [laufend, setLaufend] = useState<LaufendeZeit | null>(null)
   const [geladen, setGeladen] = useState(false)
@@ -57,10 +70,12 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
     ende: string
   }>(null)
   const [dialogDauer, setDialogDauer] = useState('')
-  const [dialogKunde, setDialogKunde] = useState('')
-  const [dialogProjekt, setDialogProjekt] = useState('')
-  const [dialogTaetigkeit, setDialogTaetigkeit] = useState('')
-  const [dialogText, setDialogText] = useState('')
+  const [zuordnung, setZuordnung] = useState<Zuordnung>({
+    kundeId: '',
+    projektId: '',
+    taetigkeit: '',
+    beschreibung: '',
+  })
   const [speichert, setSpeichert] = useState(false)
   // Verhindert, dass die Nachfrage bei jedem Neuladen der Daten erneut aufgeht.
   const nachgefragt = useRef(false)
@@ -116,10 +131,6 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
     if (aktiveKunden.find((k) => k.id === neu)?.intern) setTaetigkeit('intern')
   }
 
-  function projektGewaehlt(neu: string, setzeTaetigkeit: (t: string) => void) {
-    if (istInternesProjekt(neu)) setzeTaetigkeit('intern')
-  }
-
   async function starten() {
     if (!uid) return
     const { error } = await supabase.from('laufende_zeiten').insert({
@@ -141,10 +152,12 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
     const minuten = Math.max(1, Math.round((ende.getTime() - start.getTime()) / 60000))
     setDialog({ minuten, start: laufend.gestartet_am, ende: ende.toISOString() })
     setDialogDauer(`${Math.floor(minuten / 60)}:${String(minuten % 60).padStart(2, '0')}`)
-    setDialogKunde(kundeVonProjekt(laufend.projekt_id)?.id ?? '')
-    setDialogProjekt(laufend.projekt_id ?? '')
-    setDialogTaetigkeit(laufend.taetigkeit ?? '')
-    setDialogText(laufend.beschreibung ?? '')
+    setZuordnung({
+      kundeId: kundeVonProjekt(laufend.projekt_id)?.id ?? '',
+      projektId: laufend.projekt_id ?? '',
+      taetigkeit: laufend.taetigkeit ?? '',
+      beschreibung: laufend.beschreibung ?? '',
+    })
   }, [laufend, kundeVonProjekt])
 
   // Läuft die Uhr beim Öffnen schon ungewöhnlich lange, wurde vermutlich das
@@ -168,16 +181,16 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
     setSpeichert(true)
     const { error } = await supabase.from('arbeitszeiten').insert({
       gesellschafter_id: uid,
-      projekt_id: dialogProjekt || null,
+      projekt_id: zuordnung.projektId || null,
       datum: isoDatum(new Date(dialog.start)),
       dauer_minuten: minuten,
-      beschreibung: dialogText.trim() || null,
+      beschreibung: zuordnung.beschreibung.trim() || null,
       start_zeit: dialog.start,
       end_zeit: dialog.ende,
-      taetigkeit: dialogTaetigkeit || null,
+      taetigkeit: zuordnung.taetigkeit || null,
       // Satz bewusst kopieren: spätere Satzänderungen sollen alte Buchungen
       // nicht rückwirkend verändern.
-      stundensatz: satzVon(dialogTaetigkeit),
+      stundensatz: satzVon(zuordnung.taetigkeit),
     })
     if (error) {
       setSpeichert(false)
@@ -194,14 +207,27 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
 
   async function verwerfen() {
     if (!uid) return
-    if (!confirm('Die laufende Zeit verwerfen? Sie wird nicht gespeichert.')) return
+    const ja = await bestaetigen({
+      titel: 'Laufende Zeit verwerfen?',
+      text: 'Die Uhr wird angehalten und die Zeit nicht gespeichert.',
+      knopf: 'Verwerfen',
+    })
+    if (!ja) return
     await supabase.from('laufende_zeiten').delete().eq('gesellschafter_id', uid)
     setDialog(null)
     setLaufend(null)
     toast('Verworfen.')
   }
 
-  if (!geladen) return null
+  if (versteckt) return null
+  // Gleich hohe Leiste als Platzhalter, sonst springt die Seite nach dem Laden.
+  if (!geladen) {
+    return (
+      <div className="timer-bar timer-platzhalter">
+        <Laedt zeilen={1} />
+      </div>
+    )
+  }
 
   const sekunden = laufend
     ? Math.max(0, Math.floor((jetzt - new Date(laufend.gestartet_am).getTime()) / 1000))
@@ -242,7 +268,7 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
               {laufend.beschreibung ? ` – ${laufend.beschreibung}` : ''}
             </span>
             <button className="btn-stop" onClick={stoppenVorbereiten}>
-              ■ Stopp
+              <Square size={14} fill="currentColor" aria-hidden /> Stopp
             </button>
           </>
         ) : (
@@ -253,7 +279,7 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
               onChange={(e) => kundeGewaehlt(e.target.value)}
               title="Kunde"
             >
-              <option value="">— Kunde wählen —</option>
+              <option value="">Kunde wählen</option>
               {aktiveKunden.map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
@@ -265,17 +291,17 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
               value={projektId}
               onChange={(e) => {
                 setProjektId(e.target.value)
-                projektGewaehlt(e.target.value, setTaetigkeit)
+                if (istInternesProjekt(e.target.value)) setTaetigkeit('intern')
               }}
               disabled={!kundeId}
               title={kundeId ? 'Projekt' : 'Zuerst einen Kunden wählen'}
             >
               <option value="">
                 {!kundeId
-                  ? '— Projekt —'
+                  ? 'Projekt'
                   : projekteDesKunden.length === 0
-                    ? '— keine Projekte —'
-                    : '— Projekt wählen —'}
+                    ? 'Keine Projekte'
+                    : 'Projekt wählen'}
               </option>
               {projekteDesKunden.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -289,7 +315,7 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
               onChange={(e) => setTaetigkeit(e.target.value)}
               title="Stundensatz"
             >
-              <option value="">— Tätigkeit —</option>
+              <option value="">Tätigkeit</option>
               {saetze.map((s) => (
                 <option key={s.schluessel} value={s.schluessel}>
                   {s.bezeichnung} · {s.satz} €
@@ -297,7 +323,7 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
               ))}
             </select>
             <button className="btn-start" onClick={starten}>
-              ▶ Starten
+              <Play size={15} fill="currentColor" aria-hidden /> Starten
             </button>
             {kundeId && projekteDesKunden.length === 0 && (
               <span className="timer-hinweis">
@@ -310,116 +336,52 @@ export default function Timer({ onGebucht }: { onGebucht?: () => void }) {
       </div>
 
       {dialog && (
-        <div className="modal-hintergrund" onClick={() => setDialog(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>Zeit erfassen</h2>
-
-            {dialog.minuten > WARNGRENZE_MINUTEN && (
-              <div className="hinweis-warnung">
-                Die Uhr lief {formatDauer(dialog.minuten)} – gestartet am{' '}
-                {formatDatum(isoDatum(new Date(dialog.start)))} um{' '}
-                {uhrzeit(dialog.start)} Uhr. Wurde das Stoppen vergessen?
-                Korrigiere die Dauer unten auf die tatsächlich gearbeitete Zeit.
-              </div>
-            )}
-
-            {ueberMitternacht && (
-              <div className="hinweis-info">
-                Die Uhr lief über Mitternacht. Der Eintrag wird auf den Starttag
-                ({formatDatum(isoDatum(new Date(dialog.start)))}) gebucht.
-              </div>
-            )}
-
-            <label>
-              Dauer
-              <input
-                value={dialogDauer}
-                onChange={(e) => setDialogDauer(e.target.value)}
-                placeholder="1:30"
-              />
-            </label>
-
-            <label>
-              Kunde
-              <select
-                value={dialogKunde}
-                onChange={(e) => {
-                  setDialogKunde(e.target.value)
-                  setDialogProjekt('')
-                  if (aktiveKunden.find((k) => k.id === e.target.value)?.intern) {
-                    setDialogTaetigkeit('intern')
-                  }
-                }}
-              >
-                <option value="">— ohne Kunde —</option>
-                {aktiveKunden.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Projekt
-              <select
-                value={dialogProjekt}
-                onChange={(e) => {
-                  setDialogProjekt(e.target.value)
-                  projektGewaehlt(e.target.value, setDialogTaetigkeit)
-                }}
-                disabled={!dialogKunde}
-              >
-                <option value="">— ohne Projekt —</option>
-                {(dialogKunde ? projekteVonKunde(dialogKunde) : []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Tätigkeit / Stundensatz
-              <select
-                value={dialogTaetigkeit}
-                onChange={(e) => setDialogTaetigkeit(e.target.value)}
-              >
-                <option value="">— nicht zugeordnet —</option>
-                {saetze.map((s) => (
-                  <option key={s.schluessel} value={s.schluessel}>
-                    {s.bezeichnung} · {s.satz} €/Std
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              Beschreibung
-              <input
-                value={dialogText}
-                onChange={(e) => setDialogText(e.target.value)}
-                placeholder="Woran wurde gearbeitet?"
-              />
-            </label>
-
-            {dialogHinweis && <div className="hinweis-warnung">{dialogHinweis}</div>}
-
-            <div className="modal-aktionen">
-              <button className="btn-ghost danger" onClick={verwerfen}>
-                Verwerfen
+        <Dialog
+          titel="Zeit erfassen"
+          onSchliessen={() => setDialog(null)}
+          onAbsenden={(e) => {
+            e.preventDefault()
+            buchen()
+          }}
+          links={
+            <button type="button" className="btn-ghost danger" onClick={verwerfen}>
+              Verwerfen
+            </button>
+          }
+          aktionen={
+            <>
+              <button type="button" className="btn-ghost" onClick={() => setDialog(null)}>
+                Weiterlaufen
               </button>
-              <div className="modal-rechts">
-                <button className="btn-ghost" onClick={() => setDialog(null)}>
-                  Weiterlaufen lassen
-                </button>
-                <button className="btn-primary" onClick={buchen} disabled={speichert}>
-                  {speichert ? 'Speichert…' : dialogHinweis ? 'Trotzdem speichern' : 'Speichern'}
-                </button>
-              </div>
+              <button className="btn-primary" type="submit" disabled={speichert}>
+                {speichert ? 'Speichert…' : dialogHinweis ? 'Trotzdem speichern' : 'Speichern'}
+              </button>
+            </>
+          }
+        >
+          {dialog.minuten > WARNGRENZE_MINUTEN && (
+            <div className="hinweis-warnung">
+              Die Uhr lief {formatDauer(dialog.minuten)} – gestartet am{' '}
+              {formatDatum(isoDatum(new Date(dialog.start)))} um {uhrzeit(dialog.start)} Uhr.
+              Wurde das Stoppen vergessen? Korrigiere die Dauer unten auf die tatsächlich
+              gearbeitete Zeit.
             </div>
-          </div>
-        </div>
+          )}
+
+          {ueberMitternacht && (
+            <div className="hinweis-info">
+              Die Uhr lief über Mitternacht. Der Eintrag wird auf den Starttag (
+              {formatDatum(isoDatum(new Date(dialog.start)))}) gebucht.
+            </div>
+          )}
+
+          <DauerFeld wert={dialogDauer} onChange={setDialogDauer} />
+          <ZuordnungFelder
+            wert={zuordnung}
+            onChange={(felder) => setZuordnung((alt) => ({ ...alt, ...felder }))}
+          />
+          {dialogHinweis && <div className="hinweis-warnung">{dialogHinweis}</div>}
+        </Dialog>
       )}
     </>
   )

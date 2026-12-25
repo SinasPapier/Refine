@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Clock } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Arbeitszeit, LaufendeZeit, Position, Termin } from '../../lib/types'
 import { NAECHSTER_STATUS, POSITION_STATUS } from '../../lib/types'
 import StatusUrheber from '../../components/StatusUrheber'
+import { Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
 import { formatDauer } from '../../lib/format'
 import { formatDatum } from '../../lib/format'
-import { heuteIso, isoDatum } from '../../lib/datum'
+import { heuteIso } from '../../lib/datum'
 import { useProfiles } from '../profile/ProfileProvider'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
 import { projektNummer } from '../kunden/ProjekteDialog'
-
-type Zeitraum = 'monat' | 'jahr' | 'alle'
+import {
+  betragVon,
+  minutenZwischen,
+  ohneTaetigkeit,
+  vergleichszeitraum,
+  zeitraumBeginn,
+  type Zeitraum,
+} from './kennzahlen'
 
 /**
  * Wie lange eine erledigte Position noch stehen bleibt.
@@ -26,13 +34,14 @@ const COOLDOWN_SEKUNDEN = 10
 export default function Dashboard() {
   const toast = useToast()
   const { session } = useAuth()
-  const { profiles, nameVon, farbeVon } = useProfiles()
+  const { nameVon, farbeVon } = useProfiles()
   const { kunden, kundeVonProjekt, projektLabel, projekte, terminSichtbar } =
     useStammdaten()
   const [zeiten, setZeiten] = useState<Arbeitszeit[]>([])
   const [laufende, setLaufende] = useState<LaufendeZeit[]>([])
   const [termine, setTermine] = useState<Termin[]>([])
   const [positionen, setPositionen] = useState<Position[]>([])
+  const [geladen, setGeladen] = useState(false)
   const [zeitraum, setZeitraum] = useState<Zeitraum>('monat')
 
   /** Erledigte Positionen, die noch stehen: Kennung → Ablaufzeitpunkt. */
@@ -63,21 +72,26 @@ export default function Dashboard() {
       setLaufende((l.data as LaufendeZeit[]) ?? [])
       setTermine((t.data as Termin[]) ?? [])
       setPositionen((pos.data as Position[]) ?? [])
+      setGeladen(true)
     })
   }, [])
 
   const gefiltert = useMemo(() => {
-    if (zeitraum === 'alle') return zeiten
-    const jetzt = new Date()
-    const grenze =
-      zeitraum === 'monat'
-        ? new Date(jetzt.getFullYear(), jetzt.getMonth(), 1)
-        : new Date(jetzt.getFullYear(), 0, 1)
-    const grenzeIso = isoDatum(grenze)
-    return zeiten.filter((z) => z.datum >= grenzeIso)
+    const beginn = zeitraumBeginn(zeitraum, new Date())
+    return beginn ? zeiten.filter((z) => z.datum >= beginn) : zeiten
   }, [zeiten, zeitraum])
 
   const gesamt = gefiltert.reduce((s, z) => s + z.dauer_minuten, 0)
+  const betrag = betragVon(gefiltert)
+  const unzugeordnet = ohneTaetigkeit(gefiltert)
+
+  /** Mehr oder weniger als im gleichen Abschnitt davor; null = kein Vergleich. */
+  const unterschied = useMemo(() => {
+    const davor = vergleichszeitraum(zeitraum, new Date())
+    if (!davor) return null
+    const minuten = minutenZwischen(zeiten, davor.von, davor.bis)
+    return minuten > 0 ? gesamt - minuten : null
+  }, [zeiten, zeitraum, gesamt])
 
   const proPerson = useMemo(() => {
     const map = new Map<string, number>()
@@ -223,21 +237,33 @@ export default function Dashboard() {
   }, [kunden, projekte, positionen])
 
   const offenGesamt = offeneGruppen.reduce((s, g) => s + g.offen, 0)
+  const offeneProjekte = offeneGruppen.reduce(
+    (s, g) =>
+      s +
+      g.projekte.filter((p) => p.positionen.some((x) => x.status !== 'erledigt')).length,
+    0,
+  )
 
   return (
     <div>
-      <h1>Übersicht</h1>
-
-      {laufende.length > 0 && (
-        <div className="laeuft-gerade">
-          {laufende.map((l) => (
-            <span key={l.gesellschafter_id} className="laeuft-chip">
-              <span className="puls" style={{ background: farbeVon(l.gesellschafter_id) }} />
-              {nameVon(l.gesellschafter_id)} arbeitet gerade
-            </span>
-          ))}
-        </div>
-      )}
+      <SeitenKopf
+        titel="Übersicht"
+        aktion={
+          laufende.length > 0 && (
+            <div className="laeuft-gerade">
+              {laufende.map((l) => (
+                <span key={l.gesellschafter_id} className="laeuft-chip">
+                  <span
+                    className="puls"
+                    style={{ background: farbeVon(l.gesellschafter_id) }}
+                  />
+                  {nameVon(l.gesellschafter_id)} arbeitet
+                </span>
+              ))}
+            </div>
+          )
+        }
+      />
 
       <div className="segmented">
         {(['monat', 'jahr', 'alle'] as Zeitraum[]).map((z) => (
@@ -252,22 +278,46 @@ export default function Dashboard() {
       </div>
 
       <div className="kpi-row">
-        <div className="kpi">
-          <div className="kpi-label">Erfasste Zeit</div>
-          <div className="kpi-value">{formatDauer(gesamt)}</div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-label">Einträge</div>
-          <div className="kpi-value">{gefiltert.length}</div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-label">Kunden (aktiv)</div>
-          <div className="kpi-value">{kunden.filter((k) => !k.archiviert).length}</div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-label">Gesellschafter</div>
-          <div className="kpi-value">{profiles.length}</div>
-        </div>
+        <Kennzahl
+          titel="Erfasste Zeit"
+          wert={formatDauer(gesamt)}
+          geladen={geladen}
+          hinweis={
+            unterschied === null
+              ? `${gefiltert.length} ${gefiltert.length === 1 ? 'Eintrag' : 'Einträge'}`
+              : `${formatDauer(Math.abs(unterschied))} ${
+                  unterschied >= 0 ? 'mehr' : 'weniger'
+                } als ${zeitraum === 'monat' ? 'im Vormonat' : 'im Vorjahr'} bis heute`
+          }
+        />
+        <Kennzahl
+          titel="Betrag"
+          wert={betrag.toLocaleString('de-DE', {
+            style: 'currency',
+            currency: 'EUR',
+            maximumFractionDigits: 0,
+          })}
+          geladen={geladen}
+          hinweis="nach gebuchten Stundensätzen"
+        />
+        <Kennzahl
+          titel="Offene Positionen"
+          wert={String(offenGesamt)}
+          geladen={geladen}
+          hinweis={`in ${offeneProjekte} ${offeneProjekte === 1 ? 'Projekt' : 'Projekten'}`}
+        />
+        <Kennzahl
+          titel="Ohne Tätigkeit"
+          wert={formatDauer(unzugeordnet.minuten)}
+          geladen={geladen}
+          hinweis={
+            unzugeordnet.anzahl === 0
+              ? 'Alles zugeordnet'
+              : `${unzugeordnet.anzahl} ${
+                  unzugeordnet.anzahl === 1 ? 'Eintrag zählt' : 'Einträge zählen'
+                } mit 0 €`
+          }
+        />
       </div>
 
       {naechsteTermine.length > 0 && (
@@ -353,8 +403,10 @@ export default function Dashboard() {
       <div className="dash-grid">
         <div className="card">
           <h2>Stunden pro Person</h2>
-          {proPerson.length === 0 ? (
-            <p className="muted">Keine Daten.</p>
+          {!geladen ? (
+            <Laedt zeilen={3} />
+          ) : proPerson.length === 0 ? (
+            <Leer icon={Clock} titel="Noch keine Zeiten in diesem Zeitraum" />
           ) : (
             <BalkenListe
               rows={proPerson.map(([id, min]) => ({
@@ -369,8 +421,10 @@ export default function Dashboard() {
 
         <div className="card">
           <h2>Stunden pro Kunde</h2>
-          {proKunde.length === 0 ? (
-            <p className="muted">Keine Daten.</p>
+          {!geladen ? (
+            <Laedt zeilen={3} />
+          ) : proKunde.length === 0 ? (
+            <Leer icon={Clock} titel="Noch keine Zeiten in diesem Zeitraum" />
           ) : (
             <BalkenListe
               rows={proKunde.map(([id, min]) => ({ label: kundeName(id), minuten: min }))}
@@ -379,6 +433,32 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+function Kennzahl({
+  titel,
+  wert,
+  hinweis,
+  geladen,
+}: {
+  titel: string
+  wert: string
+  hinweis: string
+  geladen: boolean
+}) {
+  return (
+    <div className="kpi">
+      <div className="kpi-label">{titel}</div>
+      {geladen ? (
+        <>
+          <div className="kpi-value">{wert}</div>
+          <div className="kpi-hinweis">{hinweis}</div>
+        </>
+      ) : (
+        <Laedt zeilen={2} />
+      )}
     </div>
   )
 }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ChevronRight, Copy, Hash, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Nummernkreis, NummernLog, NummernTyp } from '../../lib/types'
 import { NUMMERN_REIHENFOLGE } from '../../lib/types'
+import { IconKnopf, Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
+import { useBestaetigung } from '../../components/Bestaetigung'
 import { useToast } from '../../components/Toast'
 import { formatZeitstempel } from '../../lib/format'
 import { useProfiles } from '../profile/ProfileProvider'
@@ -39,6 +42,7 @@ export default function Nummern() {
   const { nameVon, meinProfil } = useProfiles()
   const [kreise, setKreise] = useState<Nummernkreis[]>([])
   const [log, setLog] = useState<NummernLog[]>([])
+  const [geladen, setGeladen] = useState(false)
   const [notiz, setNotiz] = useState('')
   const [busy, setBusy] = useState<NummernTyp | null>(null)
   const [letzte, setLetzte] = useState<string | null>(null)
@@ -50,6 +54,7 @@ export default function Nummern() {
       .order('erzeugt_am', { ascending: false })
       .limit(200)
     setLog((data as NummernLog[]) ?? [])
+    setGeladen(true)
   }
 
   async function ladeKreise() {
@@ -94,11 +99,10 @@ export default function Nummern() {
 
   return (
     <div>
-      <h1>Nummern</h1>
-      <p className="muted">
-        Auf Knopfdruck die nächste fortlaufende Nummer erzeugen – sie wird
-        automatisch in die Zwischenablage kopiert und unten dokumentiert.
-      </p>
+      <SeitenKopf
+        titel="Nummern"
+        text="Auf Knopfdruck die nächste fortlaufende Nummer – direkt in der Zwischenablage und unten dokumentiert."
+      />
 
       <div className="card">
         <label>
@@ -119,7 +123,9 @@ export default function Nummern() {
               onClick={() => erzeuge(typ)}
               disabled={busy !== null}
             >
-              <span className="btn-nummer-icon">📋</span>
+              <span className="btn-nummer-icon" aria-hidden>
+                <Copy size={20} />
+              </span>
               <span>{busy === typ ? 'Erzeuge…' : LABELS[typ]}</span>
               <span className="btn-nummer-hint">erzeugen &amp; kopieren</span>
             </button>
@@ -141,6 +147,7 @@ export default function Nummern() {
 
       <Dokumentation
         log={log}
+        geladen={geladen}
         istAdmin={meinProfil?.ist_admin ?? false}
         nameVon={nameVon}
         onGeaendert={ladeLog}
@@ -154,16 +161,19 @@ const SICHTBAR = 10
 
 function Dokumentation({
   log,
+  geladen,
   istAdmin,
   nameVon,
   onGeaendert,
 }: {
   log: NummernLog[]
+  geladen: boolean
   istAdmin: boolean
   nameVon: (id: string | null) => string
   onGeaendert: () => void
 }) {
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
   const [alleZeigen, setAlleZeigen] = useState(false)
 
   // Nur die neuesten zeigen, damit die Seite nicht endlos wird.
@@ -171,13 +181,12 @@ function Dokumentation({
   const sichtbar = alleZeigen ? log : log.slice(0, SICHTBAR)
 
   async function loeschen(eintrag: NummernLog) {
-    if (
-      !confirm(
-        `Eintrag ${eintrag.nummer} aus der Dokumentation löschen?\n\n` +
-          'Die Nummer selbst bleibt vergeben und wird nicht erneut ausgegeben.',
-      )
-    )
-      return
+    const ja = await bestaetigen({
+      titel: `Eintrag ${eintrag.nummer} löschen?`,
+      text: 'Er verschwindet aus der Dokumentation. Die Nummer selbst bleibt vergeben und wird nicht erneut ausgegeben.',
+      knopf: 'Löschen',
+    })
+    if (!ja) return
     const { error } = await supabase.from('nummern_log').delete().eq('id', eintrag.id)
     if (error) {
       toast('Löschen fehlgeschlagen.', 'fehler')
@@ -187,17 +196,23 @@ function Dokumentation({
     onGeaendert()
   }
 
-  if (log.length === 0) {
+  if (!geladen || log.length === 0) {
     return (
-      <>
+      <div className="card">
         <h2>Dokumentation</h2>
-        <p className="muted">Noch keine Nummern erzeugt.</p>
-      </>
+        {!geladen ? (
+          <Laedt />
+        ) : (
+          <Leer icon={Hash} titel="Noch keine Nummern">
+            Jede erzeugte Nummer wird hier festgehalten.
+          </Leer>
+        )}
+      </div>
     )
   }
 
   return (
-    <>
+    <div className="card">
       <h2>Dokumentation</h2>
       <div className="table-wrap">
         <table>
@@ -226,13 +241,12 @@ function Dokumentation({
                 {istAdmin && (
                   <td className="spalte-aktionen">
                     <div className="aktionen">
-                      <button
-                        className="btn-ghost small danger"
+                      <IconKnopf
+                        icon={Trash2}
+                        text={`Eintrag ${eintrag.nummer} löschen`}
+                        gefahr
                         onClick={() => loeschen(eintrag)}
-                        aria-label={`Eintrag ${eintrag.nummer} löschen`}
-                      >
-                        Löschen
-                      </button>
+                      />
                     </div>
                   </td>
                 )}
@@ -247,7 +261,7 @@ function Dokumentation({
           {alleZeigen ? 'Ältere ausblenden' : `Ältere anzeigen (${aeltere})`}
         </button>
       )}
-    </>
+    </div>
   )
 }
 
@@ -323,8 +337,9 @@ function Einstellungen({
 
   return (
     <div className="card">
-      <button className="collapse-head" onClick={() => setOffen((o) => !o)}>
-        {offen ? '▾' : '▸'} Format und Zähler anpassen
+      <button className="collapse-head" aria-expanded={offen} onClick={() => setOffen((o) => !o)}>
+        <ChevronRight size={17} className={offen ? 'pfeil offen' : 'pfeil'} aria-hidden />
+        Format und Zähler anpassen
       </button>
       {offen && !istAdmin && (
         <p className="muted small">

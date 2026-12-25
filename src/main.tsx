@@ -5,6 +5,8 @@ import { ToastProvider } from './components/Toast'
 import { AuthProvider } from './features/auth/useAuth'
 import { ProfileProvider } from './features/profile/ProfileProvider'
 import { StammdatenProvider } from './features/stammdaten/StammdatenProvider'
+import { BestaetigungProvider } from './components/Bestaetigung'
+import '@fontsource-variable/inter'
 import './styles.css'
 
 createRoot(document.getElementById('root')!).render(
@@ -13,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <ProfileProvider>
           <StammdatenProvider>
-            <App />
+            <BestaetigungProvider>
+              <App />
+            </BestaetigungProvider>
           </StammdatenProvider>
         </ProfileProvider>
       </AuthProvider>

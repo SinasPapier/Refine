@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Logo } from '../../components/Bausteine'
 import { supabase } from '../../lib/supabase'
 
 export default function Login() {
@@ -21,7 +22,8 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="card login-card" onSubmit={anmelden}>
-        <h1>Agentur-App</h1>
+        <Logo groesse={44} />
+        <h1>Willkommen zurück</h1>
         <p className="muted">Bitte mit deinem Gesellschafter-Konto anmelden.</p>
 
         <label>

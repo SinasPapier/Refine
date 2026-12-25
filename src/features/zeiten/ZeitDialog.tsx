@@ -5,8 +5,11 @@ import { formatDauer, parseDauerZuMinuten } from '../../lib/format'
 import { heuteIso } from '../../lib/datum'
 import { pruefeBuchung } from '../../lib/pruefung'
 import { useToast } from '../../components/Toast'
+import Dialog from '../../components/Dialog'
+import { useBestaetigung } from '../../components/Bestaetigung'
 import { useAuth } from '../auth/useAuth'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
+import { DatumFeld, DauerFeld, ZuordnungFelder, type Zuordnung } from './ZeitFelder'
 
 /** Minuten -> "1:30" für die Eingabefelder. */
 export function minutenAlsText(m: number): string {
@@ -30,16 +33,9 @@ export default function ZeitDialog({
   onGespeichert: () => void
 }) {
   const { session } = useAuth()
-  const {
-    aktiveKunden,
-    projekteVonKunde,
-    projektLabel,
-    kundeVonProjekt,
-    saetze,
-    satzVon,
-    istInternesProjekt,
-  } = useStammdaten()
+  const { kundeVonProjekt, satzVon } = useStammdaten()
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
 
   // Ausgangszustand merken, damit "Speichern" erst bei echten Änderungen greift.
   const start = useMemo(
@@ -56,18 +52,14 @@ export default function ZeitDialog({
   const [datum, setDatum] = useState(start.datum)
   const [dauer, setDauer] = useState(start.dauer)
   // Kunde wird aus dem Projekt abgeleitet; die Auswahl läuft dann kaskadiert.
-  const [kundeId, setKundeId] = useState(
-    () => kundeVonProjekt(start.projektId || null)?.id ?? '',
-  )
-  const [projektId, setProjektId] = useState(start.projektId)
-  const [taetigkeit, setTaetigkeit] = useState(start.taetigkeit)
-  const [beschreibung, setBeschreibung] = useState(start.beschreibung)
+  const [zuordnung, setZuordnung] = useState<Zuordnung>(() => ({
+    kundeId: kundeVonProjekt(start.projektId || null)?.id ?? '',
+    projektId: start.projektId,
+    taetigkeit: start.taetigkeit,
+    beschreibung: start.beschreibung,
+  }))
+  const { projektId, taetigkeit, beschreibung } = zuordnung
   const [speichert, setSpeichert] = useState(false)
-
-  const projekteDesKunden = kundeId ? projekteVonKunde(kundeId) : []
-  // Ein bereits archiviertes Projekt soll beim Bearbeiten sichtbar bleiben.
-  const projektFehlt =
-    projektId !== '' && !projekteDesKunden.some((p) => p.id === projektId)
 
   const veraendert =
     datum !== start.datum ||
@@ -82,17 +74,6 @@ export default function ZeitDialog({
   // Hinweis auf unplausible Eingaben – blockiert nicht, macht aber aufmerksam.
   const geparst = parseDauerZuMinuten(dauer)
   const hinweis = geparst !== null && geparst > 0 ? pruefeBuchung(geparst, datum) : null
-
-  function kundeWechseln(neu: string) {
-    setKundeId(neu)
-    setProjektId('')
-    if (aktiveKunden.find((k) => k.id === neu)?.intern) setTaetigkeit('intern')
-  }
-
-  function projektWechseln(neu: string) {
-    setProjektId(neu)
-    if (istInternesProjekt(neu)) setTaetigkeit('intern')
-  }
 
   async function speichern(e: FormEvent) {
     e.preventDefault()
@@ -131,7 +112,12 @@ export default function ZeitDialog({
 
   async function loeschen() {
     if (!eintrag) return
-    if (!confirm('Diesen Zeiteintrag löschen?')) return
+    const ja = await bestaetigen({
+      titel: 'Zeiteintrag löschen?',
+      text: 'Der Eintrag verschwindet auch aus Übersicht und Abrechnung.',
+      knopf: 'Löschen',
+    })
+    if (!ja) return
     await supabase.from('arbeitszeiten').delete().eq('id', eintrag.id)
     toast('Eintrag gelöscht.')
     onGespeichert()
@@ -139,107 +125,42 @@ export default function ZeitDialog({
   }
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <form
-        className="modal"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={speichern}
-      >
-        <h2>{eintrag ? 'Eintrag bearbeiten' : 'Zeit erfassen'}</h2>
-
-        <label>
-          Datum
-          <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} />
-        </label>
-
-        <label>
-          Dauer (z.&nbsp;B. 1:30 oder 1,5)
-          <input
-            value={dauer}
-            onChange={(e) => setDauer(e.target.value)}
-            placeholder="1:30"
-            autoFocus
-            required
-          />
-        </label>
-
-        <label>
-          Kunde
-          <select value={kundeId} onChange={(e) => kundeWechseln(e.target.value)}>
-            <option value="">— ohne Kunde —</option>
-            {aktiveKunden.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          Projekt
-          <select
-            value={projektId}
-            onChange={(e) => projektWechseln(e.target.value)}
-            disabled={!kundeId}
+    <Dialog
+      titel={eintrag ? 'Eintrag bearbeiten' : 'Zeit erfassen'}
+      onSchliessen={onSchliessen}
+      onAbsenden={speichern}
+      links={
+        eintrag && (
+          <button type="button" className="btn-ghost danger" onClick={loeschen}>
+            Löschen
+          </button>
+        )
+      }
+      aktionen={
+        <>
+          <button type="button" className="btn-ghost" onClick={onSchliessen}>
+            Abbrechen
+          </button>
+          <button
+            className="btn-primary"
+            type="submit"
+            disabled={speichert || !speicherbar}
+            title={!speicherbar ? 'Es wurde nichts geändert' : undefined}
           >
-            <option value="">— ohne Projekt —</option>
-            {projektFehlt && (
-              <option value={projektId}>{projektLabel(projektId)} (archiviert)</option>
-            )}
-            {projekteDesKunden.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          Tätigkeit / Stundensatz
-          <select value={taetigkeit} onChange={(e) => setTaetigkeit(e.target.value)}>
-            <option value="">— nicht zugeordnet —</option>
-            {saetze.map((s) => (
-              <option key={s.schluessel} value={s.schluessel}>
-                {s.bezeichnung} · {s.satz} €/Std
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label>
-          Beschreibung
-          <input
-            value={beschreibung}
-            onChange={(e) => setBeschreibung(e.target.value)}
-            placeholder="Woran wurde gearbeitet?"
-          />
-        </label>
-
-        {hinweis && <div className="hinweis-warnung">{hinweis}</div>}
-
-        <div className="modal-aktionen">
-          {eintrag ? (
-            <button type="button" className="btn-ghost danger" onClick={loeschen}>
-              Löschen
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="modal-rechts">
-            <button type="button" className="btn-ghost" onClick={onSchliessen}>
-              Abbrechen
-            </button>
-            <button
-              className="btn-primary"
-              type="submit"
-              disabled={speichert || !speicherbar}
-              title={!speicherbar ? 'Es wurde nichts geändert' : undefined}
-            >
-              {speichert ? 'Speichert…' : hinweis ? 'Trotzdem speichern' : 'Speichern'}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+            {speichert ? 'Speichert…' : hinweis ? 'Trotzdem speichern' : 'Speichern'}
+          </button>
+        </>
+      }
+    >
+      <div className="feld-reihe">
+        <DatumFeld wert={datum} onChange={setDatum} />
+        <DauerFeld wert={dauer} onChange={setDauer} schnellwahl autoFocus />
+      </div>
+      <ZuordnungFelder
+        wert={zuordnung}
+        onChange={(felder) => setZuordnung((alt) => ({ ...alt, ...felder }))}
+      />
+      {hinweis && <div className="hinweis-warnung">{hinweis}</div>}
+    </Dialog>
   )
 }
