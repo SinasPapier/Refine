@@ -105,16 +105,14 @@ export function Logo({ groesse = 28 }: { groesse?: number }) {
       height={groesse}
       aria-hidden
     >
-      <rect width="512" height="512" rx="128" />
-      <g
-        fill="none"
-        stroke="#fff"
-        strokeWidth="34"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="256" cy="280" r="128" />
-        <path d="M256 206v78l52 32M224 112h64" />
+      <rect width="512" height="512" rx="96" />
+      <path
+        d="M96 176v-40a20 20 0 0 1 20-20h112a20 20 0 0 1 20 20v40h148a20 20 0 0 1 20 20v180a20 20 0 0 1-20 20H116a20 20 0 0 1-20-20z"
+        fill="#ffd23d"
+      />
+      <g fill="none" stroke="#0c2b3a" strokeWidth="24" strokeLinecap="round">
+        <circle cx="256" cy="286" r="72" />
+        <path d="M256 242v46l32 20" strokeLinejoin="round" />
       </g>
     </svg>
   )
