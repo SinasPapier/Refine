@@ -16,10 +16,25 @@
   box-sizing: border-box;
 }
 
+/* Diese Farbe zeigt der Browser, wenn man über den Seitenrand hinaus scrollt.
+   Sie muss deshalb immer zum Grund der App passen – auch im Coding-Bereich,
+   dessen Farbvariablen erst weiter innen gelten (gleicher Wert wie dort --bg). */
+html {
+  background-color: var(--bg);
+  transition: background-color 0.7s ease;
+}
+html:has(.coding-modus) {
+  background-color: #0c0a18;
+  color-scheme: dark;
+}
+/* Solange ein Dialog offen ist, bleibt die Seite dahinter stehen. */
+html:has(.modal-hintergrund) {
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  background: var(--bg);
   color: var(--text);
   font-size: 15px;
   line-height: 1.5;
@@ -61,7 +76,8 @@ code {
 
 .sidebar {
   width: 240px;
-  background: var(--surface);
+  /* Gleicher Grund wie die Seite, damit beim Überscrollen keine Kante entsteht. */
+  background: var(--bg);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -98,10 +114,10 @@ code {
   font-size: 0.97rem;
 }
 .nav-item:hover {
-  background: #f1f2f5;
+  background: #e9ebef;
 }
 .nav-item.active {
-  background: #eef0ff;
+  background: #e4e6fd;
   color: var(--primary-dark);
   font-weight: 600;
 }
@@ -750,8 +766,16 @@ th {
   flex-direction: column;
   gap: 14px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
-  max-height: 90vh;
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Zwei kurze Felder nebeneinander, damit der Dialog ohne Scrollen passt. */
+.feld-reihe {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 .modal-aktionen {
   display: flex;
@@ -763,6 +787,15 @@ th {
 .modal-rechts {
   display: flex;
   gap: 8px;
+}
+/* Auf dem Handy passen drei Knöpfe nicht nebeneinander: Hauptknöpfe in voller
+   Breite, Löschen/Verwerfen darunter. */
+@media (max-width: 480px) {
+  .modal-aktionen { flex-wrap: wrap; }
+  .modal-aktionen > span:empty { display: none; }
+  .modal-aktionen > .btn-ghost { flex: 1 1 100%; }
+  .modal-rechts { order: -1; flex: 1 1 100%; }
+  .modal-rechts > button { flex: 1; }
 }
 .hinweis-warnung {
   background: #fffbeb;
@@ -1549,6 +1582,10 @@ th.nowrap {
   background:
     radial-gradient(900px 520px at 88% -8%, rgba(139, 92, 246, 0.28), transparent 62%),
     radial-gradient(760px 460px at 18% 108%, rgba(236, 72, 153, 0.16), transparent 60%);
+  /* Zum oberen und unteren Rand hin auslaufen: Beim Überscrollen zeigt der
+     Browser nur die reine Grundfarbe, ein Leuchten bis zur Kante risse ab. */
+  -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+  mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
 }
 .app-shell.coding-modus::before { opacity: 1; }
 .sidebar,
@@ -1582,7 +1619,7 @@ th.nowrap {
 
 /* Seitenleiste */
 .coding-modus .sidebar {
-  background: rgba(9, 7, 20, 0.92);
+  background: transparent;
   border-right-color: #1f1a3a;
 }
 .coding-modus .brand {
@@ -1638,8 +1675,11 @@ th.nowrap {
 }
 .coding-modus a { color: #c4b5fd; }
 
-/* Inhalt gleitet beim Öffnen des Tabs herein. */
-.coding { animation: coding-ein 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* Inhalt gleitet beim Öffnen des Tabs herein.
+   Bewusst "backwards" statt "both": Bliebe das transform nach der Animation
+   wirksam, bezöge sich position: fixed der Dialoge auf diesen Bereich statt auf
+   den Bildschirm – sie würden dann mit der Seite mitscrollen. */
+.coding { animation: coding-ein 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 @keyframes coding-ein {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
@@ -2056,7 +2096,6 @@ th.nowrap {
   .coding-uhr .art-knopf { flex: 1; }
   .coding-oben,
   .kpi-row.drei { grid-template-columns: 1fr; }
-  .coding-modus .sidebar { background: #0a0816; }
   .raster,
   .raster-woche { gap: 3px; }
   .raster .raster-tag { width: 12px; height: 12px; border-radius: 3px; }
@@ -2065,6 +2104,7 @@ th.nowrap {
 @media (prefers-reduced-motion: reduce) {
   .coding,
   .streak-flamme.an { animation: none; }
+  html,
   .app-shell,
   .app-shell::before,
   .sidebar,

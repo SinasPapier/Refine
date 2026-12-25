@@ -117,27 +117,28 @@ export default function CodingDialog({
 
         <ArtWahl wert={art} onChange={setArt} />
 
-        <label>
-          Datum
-          <input
-            type="date"
-            value={datum}
-            max={heuteIso()}
-            onChange={(e) => setDatum(e.target.value)}
-            required
-          />
-        </label>
-
-        <label>
-          Dauer (z.&nbsp;B. 1:30 oder 1,5)
-          <input
-            value={dauer}
-            onChange={(e) => setDauer(e.target.value)}
-            placeholder="1:30"
-            autoFocus={!vorgabe}
-            required
-          />
-        </label>
+        <div className="feld-reihe">
+          <label>
+            Datum
+            <input
+              type="date"
+              value={datum}
+              max={heuteIso()}
+              onChange={(e) => setDatum(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Dauer
+            <input
+              value={dauer}
+              onChange={(e) => setDauer(e.target.value)}
+              placeholder="1:30 oder 1,5"
+              autoFocus={!vorgabe}
+              required
+            />
+          </label>
+        </div>
 
         <label>
           Projekt oder Thema

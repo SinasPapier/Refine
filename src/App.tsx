@@ -85,6 +85,14 @@ export default function App() {
     }
   }, [nutzerId])
 
+  // Browserleiste in der Farbe des Seitengrunds, damit oben keine Kante bleibt.
+  const codingModus = !!session && view === 'coding'
+  useEffect(() => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', codingModus ? '#0c0a18' : '#f4f5f7')
+  }, [codingModus])
+
   if (!isSupabaseConfigured) return <NichtKonfiguriert />
   if (laden) return <div className="center-hint">Lädt…</div>
   if (!session) return <Login />
