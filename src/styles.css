@@ -1915,7 +1915,7 @@ th.nowrap {
 .coding-modus .seite { max-width: none; }
 .coding-buehne {
   position: relative;
-  margin: 0 calc(var(--rand) * -1);
+  margin: 0 calc(var(--rand) * -1) 26px;
   overflow: hidden;
 }
 .coding-kopfzeile {
@@ -2019,7 +2019,7 @@ th.nowrap {
 .stadt-leiste .link-knopf { font-size: 1rem; padding: 0 0 0 16px; }
 
 /* ---------- Stoppuhr ---------- */
-.coding .timer-bar { background: var(--surface-2); margin-bottom: 26px; }
+.coding .timer-bar { background: var(--surface-2); margin-bottom: 0; }
 .coding .timer-bar.aktiv { background: var(--gelb); color: var(--nacht); }
 .coding .btn-start { background: var(--gelb); min-width: 170px; }
 .coding .btn-start:hover { background: #ffe07a; }
@@ -2146,10 +2146,9 @@ th.nowrap {
 .trenner { border: none; border-top: 1px solid var(--border); margin: 4px 0; width: 100%; }
 
 @media (max-width: 820px) {
-  /* Die Uhr zuerst wie in den anderen Bereichen, dann die Stadt, dann die Knöpfe. */
-  .coding { display: flex; flex-direction: column; }
-  .coding .timer-bar { order: -1; margin: 0 0 22px; padding: 14px; border-radius: var(--r-gross); }
-  .coding-buehne { display: flex; flex-direction: column; flex-shrink: 0; margin-bottom: 26px; }
+  /* Auf dem Handy stehen die Knöpfe unter der Stadt. */
+  .coding .timer-bar { margin: 0 0 22px; padding: 14px; border-radius: var(--r-gross); }
+  .coding-buehne { display: flex; flex-direction: column; }
   .coding-kopfzeile { display: contents; }
   .coding-kopfzeile .aktionen { order: 3; padding: 0 var(--rand); }
   .coding-kopfzeile .aktionen > button { flex: 1; }
