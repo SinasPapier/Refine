@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Download, QrCode } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Firma, NummernLog } from '../../lib/types'
 import {
@@ -8,6 +9,7 @@ import {
   type GiroCodeFehler,
 } from '../../lib/girocode'
 import QrSvg, { qrSvgText } from '../../components/QrSvg'
+import { Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
 
 /** "450,00" oder "1.234,50" zu 1234.5 – deutsche Eingabe erlaubt. */
@@ -84,18 +86,18 @@ export default function Zahlcode() {
     toast('SVG heruntergeladen.')
   }
 
-  if (laden) return <div className="center-hint">Lädt…</div>
-
   return (
     <div>
-      <h1>Zahlcode</h1>
-      <p className="muted">
-        Erzeugt einen GiroCode für deine Rechnung. Der Kunde scannt ihn mit
-        seiner Banking-App, die Überweisung ist dann ausgefüllt. Lade den Code
-        als SVG herunter und setze ihn in dein Rechnungsdokument ein.
-      </p>
+      <SeitenKopf
+        titel="Zahlcode"
+        text="Ein GiroCode für deine Rechnung: Der Kunde scannt ihn mit seiner Banking-App, die Überweisung ist dann ausgefüllt."
+      />
 
-      {firmaFehlt ? (
+      {laden ? (
+        <div className="card">
+          <Laedt />
+        </div>
+      ) : firmaFehlt ? (
         <div className="card">
           <div className="hinweis-warnung">
             Es fehlen noch Empfängername und IBAN. Ein Administrator trägt sie
@@ -190,7 +192,7 @@ export default function Zahlcode() {
                   Bezahlen mit Code – mit Banking-App scannen
                 </p>
                 <button className="btn-primary" onClick={herunterladen}>
-                  GiroCode herunterladen (SVG)
+                  <Download size={16} aria-hidden /> GiroCode herunterladen (SVG)
                 </button>
                 <details className="qr-rohdaten">
                   <summary>Inhalt des Codes</summary>
@@ -198,10 +200,9 @@ export default function Zahlcode() {
                 </details>
               </>
             ) : (
-              <p className="muted">
-                Betrag und Rechnungsnummer eingeben – der Code erscheint dann
-                hier.
-              </p>
+              <Leer icon={QrCode} titel="Noch kein Code">
+                Betrag und Rechnungsnummer eingeben – er erscheint dann hier.
+              </Leer>
             )}
           </div>
         </div>

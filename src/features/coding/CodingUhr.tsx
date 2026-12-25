@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Play, Square } from 'lucide-react'
 import type { CodingLaeuft, CodingProjekt, SessionArt } from '../../lib/types'
+import ArtIcon from './ArtIcon'
 import { ARTEN } from './auswertung'
 
 function anzeige(sekunden: number): string {
@@ -47,12 +49,12 @@ export default function CodingUhr({
       <div className={`timer-bar coding-uhr aktiv art-${laeuft.art}`}>
         <span className="timer-punkt" aria-hidden="true" />
         <span className={`art-marke art-${laeuft.art}`}>
-          {ARTEN[laeuft.art].icon} {ARTEN[laeuft.art].label}
+          <ArtIcon art={laeuft.art} groesse={15} /> {ARTEN[laeuft.art].label}
         </span>
         <span className="timer-uhr">{anzeige(sekunden)}</span>
         <span className="timer-info">{projekt ? projekt.name : 'ohne Projekt'}</span>
         <button className="btn-stop" onClick={onStopp}>
-          ■ Stopp
+          <Square size={14} fill="currentColor" aria-hidden /> Stopp
         </button>
       </div>
     )
@@ -63,7 +65,7 @@ export default function CodingUhr({
       <ArtWahl wert={art} onChange={setArt} />
       {aktive.length === 0 ? (
         <button className="btn-ghost coding-uhr-leer" onClick={onProjekteVerwalten}>
-          + Projekte anlegen oder aus GitHub übernehmen
+          Projekte anlegen oder aus GitHub übernehmen
         </button>
       ) : (
         <select
@@ -72,7 +74,7 @@ export default function CodingUhr({
           onChange={(e) => setProjektId(e.target.value)}
           aria-label="Projekt"
         >
-          <option value="">— Projekt oder Thema —</option>
+          <option value="">Projekt oder Thema</option>
           {aktive.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -85,7 +87,8 @@ export default function CodingUhr({
         className={`btn-start art-${art}`}
         onClick={() => onStart(projektId || null, art)}
       >
-        ▶ {art === 'praxis' ? 'Coding starten' : 'Lernen starten'}
+        <Play size={15} fill="currentColor" aria-hidden />{' '}
+        {art === 'praxis' ? 'Coding starten' : 'Lernen starten'}
       </button>
     </div>
   )
@@ -111,7 +114,7 @@ export function ArtWahl({
           onClick={() => onChange(a)}
           title={ARTEN[a].beschreibung}
         >
-          <span aria-hidden>{ARTEN[a].icon}</span> {ARTEN[a].label}
+          <ArtIcon art={a} /> {ARTEN[a].label}
         </button>
       ))}
     </div>

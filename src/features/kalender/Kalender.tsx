@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Flag, Pencil, Plus } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Termin } from '../../lib/types'
 import {
@@ -14,6 +15,7 @@ import {
   istWochenende,
   heuteIso,
 } from '../../lib/datum'
+import { IconKnopf, SeitenKopf } from '../../components/Bausteine'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
 import TerminDialog from './TerminDialog'
 
@@ -31,6 +33,7 @@ export default function Kalender() {
   const [anker, setAnker] = useState(() => new Date())
   const [gewaehlterTag, setGewaehlterTag] = useState<string | null>(null)
   const [termine, setTermine] = useState<Termin[]>([])
+  const [geladen, setGeladen] = useState(false)
   const [terminDialog, setTerminDialog] = useState<
     null | { termin: Termin | null; datum: string }
   >(null)
@@ -53,6 +56,7 @@ export default function Kalender() {
       .lte('datum', bisIso)
       .order('datum')
     setTermine((data as Termin[]) ?? [])
+    setGeladen(true)
   }, [vonIso, bisIso])
 
   useEffect(() => {
@@ -94,21 +98,26 @@ export default function Kalender() {
 
   return (
     <div>
-      <h1>Kalender</h1>
-      <p className="muted">
-        Alle Deadlines des Teams. Erfasste Arbeitszeiten stehen im Reiter
-        „Arbeitszeiten".
-      </p>
+      <SeitenKopf
+        titel="Kalender"
+        text="Alle Deadlines des Teams."
+        aktion={
+          <button
+            className="btn-primary"
+            onClick={() =>
+              setTerminDialog({ termin: null, datum: gewaehlterTag ?? heuteIso() })
+            }
+          >
+            <Plus size={17} aria-hidden /> Deadline
+          </button>
+        }
+      />
 
       <div className="kal-kopf">
         <div className="kal-navigation">
-          <button className="btn-ghost small" onClick={() => blaettern(-1)} aria-label="Zurück">
-            ◀
-          </button>
+          <IconKnopf icon={ChevronLeft} text="Zurück" onClick={() => blaettern(-1)} />
           <span className="kal-titel">{titel}</span>
-          <button className="btn-ghost small" onClick={() => blaettern(1)} aria-label="Vor">
-            ▶
-          </button>
+          <IconKnopf icon={ChevronRight} text="Vor" onClick={() => blaettern(1)} />
           <button
             className="btn-ghost small"
             onClick={() => {
@@ -187,7 +196,7 @@ export default function Kalender() {
                         setTerminDialog({ termin: t, datum: t.datum })
                       }}
                     >
-                      🚩 {t.titel}
+                      {t.titel}
                     </button>
                   ))}
                 </div>
@@ -211,7 +220,7 @@ export default function Kalender() {
                   <span>
                     {WOCHENTAGE[(tag.getDay() + 6) % 7]} {tag.getDate()}.
                   </span>
-                  <strong>{eintraege.length ? `${eintraege.length} 🚩` : '—'}</strong>
+                  {eintraege.length > 0 && <strong>{eintraege.length}</strong>}
                 </div>
                 <div className="kal-spalte-inhalt">
                   {eintraege.map((t) => (
@@ -220,7 +229,7 @@ export default function Kalender() {
                       className={`kal-deadline-karte${zustand(t, iso)}`}
                       onClick={() => setTerminDialog({ termin: t, datum: t.datum })}
                     >
-                      🚩 {t.titel}
+                      {t.titel}
                     </button>
                   ))}
                   <button
@@ -236,7 +245,7 @@ export default function Kalender() {
         </div>
       )}
 
-      {anzahlSichtbar === 0 && (
+      {geladen && anzahlSichtbar === 0 && (
         <p className="muted">In diesem Zeitraum steht keine Deadline an.</p>
       )}
 
@@ -255,7 +264,7 @@ export default function Kalender() {
               className="btn-ghost small"
               onClick={() => setTerminDialog({ termin: null, datum: gewaehlterTag })}
             >
-              🚩 + Deadline
+              <Plus size={15} aria-hidden /> Deadline
             </button>
           </div>
 
@@ -265,18 +274,17 @@ export default function Kalender() {
             <ul className="tag-liste deadlines">
               {(termineProTag.get(gewaehlterTag) ?? []).map((t) => (
                 <li key={t.id}>
-                  <span>🚩</span>
+                  <Flag size={16} className="flagge" aria-hidden />
                   <span className={t.erledigt ? 'durchgestrichen' : ''}>{t.titel}</span>
                   <span className="tag-projekt">
                     {t.projekt_id ? projektLabel(t.projekt_id) : ''}
                   </span>
                   <span className="tag-text muted">{t.beschreibung ?? ''}</span>
-                  <button
-                    className="btn-ghost small"
+                  <IconKnopf
+                    icon={Pencil}
+                    text="Deadline bearbeiten"
                     onClick={() => setTerminDialog({ termin: t, datum: t.datum })}
-                  >
-                    Bearbeiten
-                  </button>
+                  />
                 </li>
               ))}
             </ul>

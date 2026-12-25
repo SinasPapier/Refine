@@ -1,14 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { Archive, Building2, Pencil, Search } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Kunde } from '../../lib/types'
 import { nameSchluessel } from '../../lib/format'
+import { IconKnopf, Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
+import Dialog from '../../components/Dialog'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
 import ProjekteDialog from './ProjekteDialog'
 
 export default function Kunden() {
   const toast = useToast()
-  const { kunden, projekte, neuLaden } = useStammdaten()
+  const { kunden, projekte, laden, neuLaden } = useStammdaten()
 
   const [zeigeArchiv, setZeigeArchiv] = useState(false)
   const [suche, setSuche] = useState('')
@@ -111,7 +114,10 @@ export default function Kunden() {
 
   return (
     <div>
-      <h1>Kunden &amp; Projekte</h1>
+      <SeitenKopf
+        titel="Kunden & Projekte"
+        text="Wen ihr betreut und woran ihr für wen arbeitet."
+      />
 
       {!zeigeArchiv && !suchbegriff && (
         <div className="card">
@@ -230,15 +236,23 @@ export default function Kunden() {
       )}
 
       {sichtbar.length === 0 ? (
-        <p className="muted">
-          {suchbegriff
-            ? 'Kein Kunde gefunden – dann ist der Name noch frei.'
-            : zeigeArchiv
-              ? 'Das Archiv ist leer.'
-              : 'Noch keine Kunden angelegt.'}
-        </p>
+        <div className="card">
+          {laden ? (
+            <Laedt />
+          ) : suchbegriff ? (
+            <Leer icon={Search} titel="Kein Kunde gefunden">
+              Dann ist der Name noch frei.
+            </Leer>
+          ) : zeigeArchiv ? (
+            <Leer icon={Archive} titel="Das Archiv ist leer" />
+          ) : (
+            <Leer icon={Building2} titel="Noch keine Kunden">
+              Lege oben den ersten an – danach kannst du Projekte und Zeiten zuordnen.
+            </Leer>
+          )}
+        </div>
       ) : (
-        <div className="table-wrap">
+        <div className="card table-wrap">
           <table>
             <thead>
               <tr>
@@ -285,15 +299,25 @@ export default function Kunden() {
                     </td>
                     <td className="spalte-aktionen">
                       <div className="aktionen">
-                        <button className="btn-ghost small" onClick={() => setBearbeiten(k)}>
-                          Bearbeiten
-                        </button>
-                        <button
-                          className="btn-ghost small"
-                          onClick={() => archivWechseln(k, !k.archiviert)}
-                        >
-                          {k.archiviert ? 'Reaktivieren' : 'Archivieren'}
-                        </button>
+                        <IconKnopf
+                          icon={Pencil}
+                          text="Kunde bearbeiten"
+                          onClick={() => setBearbeiten(k)}
+                        />
+                        {k.archiviert ? (
+                          <button
+                            className="btn-ghost small"
+                            onClick={() => archivWechseln(k, false)}
+                          >
+                            Reaktivieren
+                          </button>
+                        ) : (
+                          <IconKnopf
+                            icon={Archive}
+                            text="Kunde archivieren"
+                            onClick={() => archivWechseln(k, true)}
+                          />
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -371,54 +395,54 @@ function KundeDialog({
   }
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={speichern}>
-        <h2>Kunde bearbeiten</h2>
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} required />
-        </label>
-        <label>
-          Ansprechpartner
-          <input value={ansprech} onChange={(e) => setAnsprech(e.target.value)} />
-        </label>
-        <label>
-          E-Mail
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label>
-          Telefon
-          <input value={telefon} onChange={(e) => setTelefon(e.target.value)} />
-        </label>
-        <label>
-          Kundennummer
-          <input
-            value={nummer}
-            onChange={(e) => setNummer(e.target.value)}
-            placeholder="z. B. K-00007"
-          />
-        </label>
-        <label className="checkbox-inline">
-          <input type="checkbox" checked={intern} onChange={(e) => setIntern(e.target.checked)} />
-          Interner Kunde
-        </label>
-        <div className="modal-aktionen">
-          <span />
-          <div className="modal-rechts">
-            <button type="button" className="btn-ghost" onClick={onSchliessen}>
-              Abbrechen
-            </button>
-            <button
-              className="btn-primary"
-              type="submit"
-              disabled={!veraendert}
-              title={!veraendert ? 'Es wurde nichts geändert' : undefined}
-            >
-              Speichern
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+    <Dialog
+      titel="Kunde bearbeiten"
+      onSchliessen={onSchliessen}
+      onAbsenden={speichern}
+      aktionen={
+        <>
+          <button type="button" className="btn-ghost" onClick={onSchliessen}>
+            Abbrechen
+          </button>
+          <button
+            className="btn-primary"
+            type="submit"
+            disabled={!veraendert}
+            title={!veraendert ? 'Es wurde nichts geändert' : undefined}
+          >
+            Speichern
+          </button>
+        </>
+      }
+    >
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label>
+        Ansprechpartner
+        <input value={ansprech} onChange={(e) => setAnsprech(e.target.value)} />
+      </label>
+      <label>
+        E-Mail
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label>
+        Telefon
+        <input value={telefon} onChange={(e) => setTelefon(e.target.value)} />
+      </label>
+      <label>
+        Kundennummer
+        <input
+          value={nummer}
+          onChange={(e) => setNummer(e.target.value)}
+          placeholder="z. B. K-00007"
+        />
+      </label>
+      <label className="checkbox-inline">
+        <input type="checkbox" checked={intern} onChange={(e) => setIntern(e.target.checked)} />
+        Interner Kunde
+      </label>
+    </Dialog>
   )
 }

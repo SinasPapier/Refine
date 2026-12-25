@@ -4,6 +4,7 @@ import type { Arbeitszeit, LaufendeZeit } from '../../lib/types'
 import { formatDauer } from '../../lib/format'
 import { formatDatum } from '../../lib/format'
 import { heuteIso, isoDatum, uhrzeit, wochenStart } from '../../lib/datum'
+import { Avatar, SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/useAuth'
 import { useProfiles } from '../profile/ProfileProvider'
@@ -132,10 +133,10 @@ export default function Team() {
 
   return (
     <div>
-      <h1>Team</h1>
-      <p className="muted">
-        Wer arbeitet gerade woran – und was gibt es sonst zu wissen.
-      </p>
+      <SeitenKopf
+        titel="Team"
+        text="Wer arbeitet gerade woran – und was gibt es sonst zu wissen."
+      />
 
       <div className="team-grid">
         {sortiert.map((p) => {
@@ -152,10 +153,9 @@ export default function Team() {
             <div
               key={p.id}
               className={eigen ? 'team-karte eigen' : 'team-karte'}
-              style={{ borderTopColor: farbeVon(p.id) }}
             >
               <div className="team-kopf">
-                <span className="punkt" style={{ background: farbeVon(p.id) }} />
+                <Avatar name={nameVon(p.id)} farbe={farbeVon(p.id)} />
                 <strong>{nameVon(p.id)}</strong>
                 {eigen && <span className="team-du">du</span>}
               </div>
@@ -216,7 +216,7 @@ export default function Team() {
                 </div>
               ) : eigen ? (
                 <button className="team-status-leer" onClick={statusBearbeitenStarten}>
-                  + Status setzen
+                  Status setzen
                 </button>
               ) : null}
 

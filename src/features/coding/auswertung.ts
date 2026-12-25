@@ -126,8 +126,8 @@ export function aktivitaetsRaster(
 }
 
 export const ARTEN = {
-  praxis: { label: 'Praxis', icon: '⌨️', beschreibung: 'Selbst coden' },
-  theorie: { label: 'Theorie', icon: '📚', beschreibung: 'Tutorials, Vorlesungen, Lesen' },
+  praxis: { label: 'Praxis', beschreibung: 'Selbst coden' },
+  theorie: { label: 'Theorie', beschreibung: 'Tutorials, Vorlesungen, Lesen' },
 } as const
 
 /** Minuten je Art. */

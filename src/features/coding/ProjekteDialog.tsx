@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react'
+import { Archive, ArchiveRestore, Pencil } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { CodingProjekt } from '../../lib/types'
+import { IconKnopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
+import Dialog from '../../components/Dialog'
 import { ladeGithubRepos, type GithubRepo } from './github'
 
 /** Merkt sich das GitHub-Konto für den nächsten Import (nur auf diesem Gerät). */
@@ -47,16 +50,27 @@ export default function ProjekteDialog({
     onGeaendert()
   }
 
-  async function umbenennen(p: CodingProjekt) {
-    const name = prompt('Neuer Name für das Projekt:', p.name)?.trim()
-    if (!name || name === p.name) return
-    if (name.toLowerCase() !== p.name.toLowerCase() && namenKlein.has(name.toLowerCase())) {
+  /** Liefert true, wenn die Zeile das Eingabefeld schließen darf. */
+  async function umbenennen(p: CodingProjekt, eingabe: string): Promise<boolean> {
+    const name = eingabe.trim()
+    if (!name || name === p.name) return true
+    if (
+      name.toLowerCase() !== p.name.toLowerCase() &&
+      namenKlein.has(name.toLowerCase())
+    ) {
       toast('Ein Projekt mit diesem Namen gibt es schon.', 'fehler')
-      return
+      return false
     }
-    const { error } = await supabase.from('coding_projekte').update({ name }).eq('id', p.id)
-    if (error) toast('Umbenennen fehlgeschlagen.', 'fehler')
+    const { error } = await supabase
+      .from('coding_projekte')
+      .update({ name })
+      .eq('id', p.id)
+    if (error) {
+      toast('Umbenennen fehlgeschlagen.', 'fehler')
+      return false
+    }
     onGeaendert()
+    return true
   }
 
   async function archivieren(p: CodingProjekt, archiviert: boolean) {
@@ -117,7 +131,11 @@ export default function ProjekteDialog({
       toast('Übernehmen fehlgeschlagen.', 'fehler')
       return
     }
-    toast(zeilen.length === 1 ? '1 Projekt übernommen.' : `${zeilen.length} Projekte übernommen.`)
+    toast(
+      zeilen.length === 1
+        ? '1 Projekt übernommen.'
+        : `${zeilen.length} Projekte übernommen.`,
+    )
     setRepos(null)
     onGeaendert()
   }
@@ -126,119 +144,123 @@ export default function ProjekteDialog({
   const archivierte = projekte.filter((p) => p.archiviert)
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <div className="modal breit" onClick={(e) => e.stopPropagation()}>
-        <h2>Projekte & Themen</h2>
-
-        <form className="inline-form" onSubmit={anlegen}>
-          <input
-            value={neuerName}
-            onChange={(e) => setNeuerName(e.target.value)}
-            placeholder="Projekt oder Thema, z. B. Refine oder Datenbanken"
-            maxLength={100}
-          />
-          <button className="btn-primary" type="submit" disabled={!neuerName.trim()}>
-            Anlegen
-          </button>
-        </form>
-
-        {aktive.length === 0 ? (
-          <p className="muted">Noch keine Projekte oder Themen.</p>
-        ) : (
-          <ul className="coding-projekte">
-            {aktive.map((p) => (
-              <ProjektZeile
-                key={p.id}
-                projekt={p}
-                onUmbenennen={() => umbenennen(p)}
-                onArchiv={() => archivieren(p, true)}
-                archivText="Archivieren"
-              />
-            ))}
-          </ul>
-        )}
-
-        {archivierte.length > 0 && (
-          <details>
-            <summary className="muted small">Archiviert ({archivierte.length})</summary>
-            <ul className="coding-projekte">
-              {archivierte.map((p) => (
-                <ProjektZeile
-                  key={p.id}
-                  projekt={p}
-                  onUmbenennen={() => umbenennen(p)}
-                  onArchiv={() => archivieren(p, false)}
-                  archivText="Wiederherstellen"
-                />
-              ))}
-            </ul>
-          </details>
-        )}
-
-        <hr className="trenner" />
-
-        <h3>Aus GitHub übernehmen</h3>
-        <p className="muted small">
-          Lädt die öffentlichen Repositories eines Kontos oder einer Organisation.
-          Private Repositories bitte oben von Hand anlegen.
-        </p>
-        <form className="inline-form" onSubmit={reposLaden}>
-          <input
-            value={konto}
-            onChange={(e) => setKonto(e.target.value)}
-            placeholder="GitHub-Name"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          <button className="btn-ghost" type="submit" disabled={laedt || !konto.trim()}>
-            {laedt ? 'Lädt…' : 'Repos laden'}
-          </button>
-        </form>
-
-        {repos &&
-          (neueRepos.length === 0 ? (
-            <p className="muted small">Alle öffentlichen Repositories sind schon übernommen.</p>
-          ) : (
-            <>
-              <ul className="coding-repos">
-                {neueRepos.map((r) => (
-                  <li key={r.vollerName}>
-                    <label className="checkbox-inline">
-                      <input
-                        type="checkbox"
-                        checked={auswahl.has(r.vollerName)}
-                        onChange={() => umschalten(r.vollerName)}
-                      />
-                      <span>
-                        <strong>{r.name}</strong>
-                        {r.fork && <span className="muted small"> · Fork</span>}
-                        {r.beschreibung && (
-                          <span className="muted small"> – {r.beschreibung}</span>
-                        )}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              <button
-                className="btn-primary"
-                onClick={uebernehmen}
-                disabled={auswahl.size === 0}
-              >
-                {auswahl.size === 1 ? '1 Projekt übernehmen' : `${auswahl.size} Projekte übernehmen`}
-              </button>
-            </>
-          ))}
-
-        <div className="modal-aktionen">
-          <span />
+    <Dialog
+      titel="Projekte & Themen"
+      breit
+      onSchliessen={onSchliessen}
+      aktionen={
+        <>
           <button className="btn-ghost" onClick={onSchliessen}>
             Schließen
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <form className="inline-form" onSubmit={anlegen}>
+        <input
+          value={neuerName}
+          onChange={(e) => setNeuerName(e.target.value)}
+          placeholder="Projekt oder Thema, z. B. Refine oder Datenbanken"
+          maxLength={100}
+        />
+        <button className="btn-primary" type="submit" disabled={!neuerName.trim()}>
+          Anlegen
+        </button>
+      </form>
+
+      {aktive.length === 0 ? (
+        <p className="muted">Noch keine Projekte oder Themen.</p>
+      ) : (
+        <ul className="coding-projekte">
+          {aktive.map((p) => (
+            <ProjektZeile
+              key={p.id}
+              projekt={p}
+              onUmbenennen={(name) => umbenennen(p, name)}
+              onArchiv={() => archivieren(p, true)}
+              archivText="Archivieren"
+            />
+          ))}
+        </ul>
+      )}
+
+      {archivierte.length > 0 && (
+        <details>
+          <summary className="muted small">Archiviert ({archivierte.length})</summary>
+          <ul className="coding-projekte">
+            {archivierte.map((p) => (
+              <ProjektZeile
+                key={p.id}
+                projekt={p}
+                onUmbenennen={(name) => umbenennen(p, name)}
+                onArchiv={() => archivieren(p, false)}
+                archivText="Wiederherstellen"
+              />
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <hr className="trenner" />
+
+      <h3>Aus GitHub übernehmen</h3>
+      <p className="muted small">
+        Lädt die öffentlichen Repositories eines Kontos oder einer Organisation. Private
+        Repositories bitte oben von Hand anlegen.
+      </p>
+      <form className="inline-form" onSubmit={reposLaden}>
+        <input
+          value={konto}
+          onChange={(e) => setKonto(e.target.value)}
+          placeholder="GitHub-Name"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <button className="btn-ghost" type="submit" disabled={laedt || !konto.trim()}>
+          {laedt ? 'Lädt…' : 'Repos laden'}
+        </button>
+      </form>
+
+      {repos &&
+        (neueRepos.length === 0 ? (
+          <p className="muted small">
+            Alle öffentlichen Repositories sind schon übernommen.
+          </p>
+        ) : (
+          <>
+            <ul className="coding-repos">
+              {neueRepos.map((r) => (
+                <li key={r.vollerName}>
+                  <label className="checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={auswahl.has(r.vollerName)}
+                      onChange={() => umschalten(r.vollerName)}
+                    />
+                    <span>
+                      <strong>{r.name}</strong>
+                      {r.fork && <span className="muted small"> · Fork</span>}
+                      {r.beschreibung && (
+                        <span className="muted small"> – {r.beschreibung}</span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button
+              className="btn-primary"
+              onClick={uebernehmen}
+              disabled={auswahl.size === 0}
+            >
+              {auswahl.size === 1
+                ? '1 Projekt übernehmen'
+                : `${auswahl.size} Projekte übernehmen`}
+            </button>
+          </>
+        ))}
+    </Dialog>
   )
 }
 
@@ -249,10 +271,41 @@ function ProjektZeile({
   archivText,
 }: {
   projekt: CodingProjekt
-  onUmbenennen: () => void
+  onUmbenennen: (name: string) => Promise<boolean>
   onArchiv: () => void
   archivText: string
 }) {
+  /** null = nur Anzeige, sonst der gerade getippte Name. */
+  const [entwurf, setEntwurf] = useState<string | null>(null)
+
+  if (entwurf !== null) {
+    return (
+      <li>
+        <form
+          className="inline-form umbenennen"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await onUmbenennen(entwurf)) setEntwurf(null)
+          }}
+        >
+          <input
+            value={entwurf}
+            onChange={(e) => setEntwurf(e.target.value)}
+            maxLength={100}
+            aria-label="Neuer Name"
+            autoFocus
+          />
+          <button type="button" className="btn-ghost" onClick={() => setEntwurf(null)}>
+            Abbrechen
+          </button>
+          <button className="btn-primary" type="submit" disabled={!entwurf.trim()}>
+            Speichern
+          </button>
+        </form>
+      </li>
+    )
+  }
+
   return (
     <li>
       <span className="coding-projekt-name">
@@ -270,12 +323,16 @@ function ProjektZeile({
         )}
       </span>
       <span className="aktionen">
-        <button className="btn-ghost small" onClick={onUmbenennen}>
-          Umbenennen
-        </button>
-        <button className="btn-ghost small" onClick={onArchiv}>
-          {archivText}
-        </button>
+        <IconKnopf
+          icon={Pencil}
+          text="Umbenennen"
+          onClick={() => setEntwurf(projekt.name)}
+        />
+        <IconKnopf
+          icon={projekt.archiviert ? ArchiveRestore : Archive}
+          text={archivText}
+          onClick={onArchiv}
+        />
       </span>
     </li>
   )

@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Kunde, Position, Projekt } from '../../lib/types'
 import { NAECHSTER_STATUS, POSITION_STATUS } from '../../lib/types'
 import { useToast } from '../../components/Toast'
+import { useBestaetigung } from '../../components/Bestaetigung'
+import { IconKnopf } from '../../components/Bausteine'
+import Dialog from '../../components/Dialog'
 import { useProfiles } from '../profile/ProfileProvider'
 import { projektNummer } from './ProjekteDialog'
 import StatusUrheber from '../../components/StatusUrheber'
@@ -23,6 +27,7 @@ export default function PositionenDialog({
   onGeaendert: () => void
 }) {
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
   const { nameVon, farbeVon } = useProfiles()
   const [positionen, setPositionen] = useState<Position[]>([])
   const [bezeichnung, setBezeichnung] = useState('')
@@ -69,7 +74,12 @@ export default function PositionenDialog({
   }
 
   async function loeschen(p: Position) {
-    if (!confirm(`Position „${p.bezeichnung}" löschen?`)) return
+    const ja = await bestaetigen({
+      titel: 'Position löschen?',
+      text: p.bezeichnung,
+      knopf: 'Löschen',
+    })
+    if (!ja) return
     await supabase.from('positionen').delete().eq('id', p.id)
     await laden()
     onGeaendert()
@@ -86,75 +96,73 @@ export default function PositionenDialog({
   const nummer = projektNummer(kunde, projekt)
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <div className="modal breit" onClick={(e) => e.stopPropagation()}>
-        <h2>
+    <Dialog
+      titel={
+        <>
           {nummer && <code>{nummer}</code>} {projekt.name}
-        </h2>
-        <p className="muted small">
-          Die einzelnen Bestandteile des Auftrags – zum Beispiel
-          Visitenkarten, Beachflag, Flyer. Ein Klick auf den Status schaltet
-          weiter: offen → in Arbeit → erledigt.
-        </p>
-
-        <form className="inline-form" onSubmit={neu}>
-          <input
-            placeholder="Neue Position…"
-            value={bezeichnung}
-            onChange={(e) => setBezeichnung(e.target.value)}
-            autoFocus
-          />
-          <button className="btn-primary" type="submit" disabled={!bezeichnung.trim()}>
-            Hinzufügen
+        </>
+      }
+      breit
+      onSchliessen={onSchliessen}
+      aktionen={
+        <>
+          <button className="btn-primary" onClick={onSchliessen}>
+            Fertig
           </button>
-        </form>
+        </>
+      }
+    >
+      <p className="muted small">
+        Die einzelnen Bestandteile des Auftrags – zum Beispiel Visitenkarten, Beachflag,
+        Flyer. Ein Klick auf den Status schaltet weiter: offen → in Arbeit → erledigt.
+      </p>
 
-        {sortiert.length === 0 ? (
-          <p className="muted">
-            Noch keine Positionen. Bei einem einteiligen Auftrag brauchst du auch
-            keine.
+      <form className="inline-form" onSubmit={neu}>
+        <input
+          placeholder="Neue Position…"
+          value={bezeichnung}
+          onChange={(e) => setBezeichnung(e.target.value)}
+          autoFocus
+        />
+        <button className="btn-primary" type="submit" disabled={!bezeichnung.trim()}>
+          Hinzufügen
+        </button>
+      </form>
+
+      {sortiert.length === 0 ? (
+        <p className="muted">
+          Noch keine Positionen. Bei einem einteiligen Auftrag brauchst du auch keine.
+        </p>
+      ) : (
+        <>
+          <ul className="positionen-liste">
+            {sortiert.map((p) => (
+              <li key={p.id} className={p.status === 'erledigt' ? 'fertig' : ''}>
+                <button
+                  className={`status-chip ${p.status}`}
+                  onClick={() => statusWechseln(p)}
+                  title="Status weiterschalten"
+                >
+                  {POSITION_STATUS[p.status]}
+                </button>
+                <span className="positions-name">{p.bezeichnung}</span>
+                <StatusUrheber position={p} nameVon={nameVon} farbeVon={farbeVon} />
+                <IconKnopf
+                  icon={Trash2}
+                  text="Position löschen"
+                  gefahr
+                  onClick={() => loeschen(p)}
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">
+            {offen === 0
+              ? 'Alles erledigt – das Projekt kann abgeschlossen werden.'
+              : `${offen} von ${positionen.length} noch offen.`}
           </p>
-        ) : (
-          <>
-            <ul className="positionen-liste">
-              {sortiert.map((p) => (
-                <li key={p.id} className={p.status === 'erledigt' ? 'fertig' : ''}>
-                  <button
-                    className={`status-chip ${p.status}`}
-                    onClick={() => statusWechseln(p)}
-                    title="Status weiterschalten"
-                  >
-                    {POSITION_STATUS[p.status]}
-                  </button>
-                  <span className="positions-name">{p.bezeichnung}</span>
-                  <StatusUrheber position={p} nameVon={nameVon} farbeVon={farbeVon} />
-                  <button
-                    className="btn-ghost small danger"
-                    onClick={() => loeschen(p)}
-                    aria-label="Position löschen"
-                  >
-                    ✕
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="muted small">
-              {offen === 0
-                ? 'Alles erledigt – das Projekt kann abgeschlossen werden.'
-                : `${offen} von ${positionen.length} noch offen.`}
-            </p>
-          </>
-        )}
-
-        <div className="modal-aktionen">
-          <span />
-          <div className="modal-rechts">
-            <button className="btn-primary" onClick={onSchliessen}>
-              Fertig
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </Dialog>
   )
 }

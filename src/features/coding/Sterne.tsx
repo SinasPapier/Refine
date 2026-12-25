@@ -1,3 +1,5 @@
+import { Star } from 'lucide-react'
+
 /** Fünf Sterne – mit onChange zum Anklicken, ohne nur zur Anzeige. */
 export default function Sterne({
   wert,
@@ -10,9 +12,13 @@ export default function Sterne({
     return (
       <span className="sterne" aria-label={`${wert} von 5 Sternen`} title={`${wert} von 5`}>
         {[1, 2, 3, 4, 5].map((n) => (
-          <span key={n} className={n <= wert ? 'stern an' : 'stern'} aria-hidden>
-            ★
-          </span>
+          <Star
+            key={n}
+            size={15}
+            fill="currentColor"
+            className={n <= wert ? 'stern an' : 'stern'}
+            aria-hidden
+          />
         ))}
       </span>
     )
@@ -30,7 +36,7 @@ export default function Sterne({
           className={n <= wert ? 'stern an' : 'stern'}
           onClick={() => onChange(n)}
         >
-          ★
+          <Star size={28} fill="currentColor" aria-hidden />
         </button>
       ))}
     </div>

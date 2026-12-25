@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Kunde, Projekt, ProjektNotiz } from '../../lib/types'
 import { formatZeitstempel } from '../../lib/format'
 import { useToast } from '../../components/Toast'
+import { useBestaetigung } from '../../components/Bestaetigung'
+import { IconKnopf } from '../../components/Bausteine'
+import Dialog from '../../components/Dialog'
 import { useAuth } from '../auth/useAuth'
 import { useProfiles } from '../profile/ProfileProvider'
 import { projektNummer } from './ProjekteDialog'
@@ -27,6 +31,7 @@ export default function NotizenDialog({
   onGeaendert: () => void
 }) {
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
   const { session } = useAuth()
   const { nameVon, farbeVon } = useProfiles()
 
@@ -86,7 +91,7 @@ export default function NotizenDialog({
   }
 
   async function loeschen(n: ProjektNotiz) {
-    if (!confirm('Diese Notiz löschen?')) return
+    if (!(await bestaetigen({ titel: 'Notiz löschen?', knopf: 'Löschen' }))) return
     const { error } = await supabase.from('projekt_notizen').delete().eq('id', n.id)
     if (error) {
       toast('Löschen fehlgeschlagen.', 'fehler')
@@ -99,110 +104,116 @@ export default function NotizenDialog({
   const nummer = projektNummer(kunde, projekt)
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <div className="modal breit" onClick={(e) => e.stopPropagation()}>
-        <h2>
+    <Dialog
+      titel={
+        <>
           Notizen {nummer && <code>{nummer}</code>} {projekt.name}
-        </h2>
-        <p className="muted small">
-          Absprachen, Zwischenstände, Hinweise fürs Team. Jede Notiz steht in
-          der Farbe ihres Verfassers – die Farbe stellt jeder unter „Profil"
-          selbst ein. Ändern und löschen kann jeder nur die eigenen.
-        </p>
-
-        <form className="notiz-form" onSubmit={anlegen}>
-          <textarea
-            rows={3}
-            placeholder="Neue Notiz…"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            style={{ color: farbeVon(ich) }}
-            autoFocus
-          />
-          <button className="btn-primary" type="submit" disabled={!text.trim() || speichert}>
-            {speichert ? 'Speichert…' : 'Notiz hinzufügen'}
+        </>
+      }
+      breit
+      onSchliessen={onSchliessen}
+      aktionen={
+        <>
+          <button className="btn-primary" onClick={onSchliessen}>
+            Fertig
           </button>
-        </form>
+        </>
+      }
+    >
+      <p className="muted small">
+        Absprachen, Zwischenstände, Hinweise fürs Team. Jede Notiz steht in der Farbe
+        ihres Verfassers – die Farbe stellt jeder unter „Einstellungen" selbst ein. Ändern
+        und löschen kann jeder nur die eigenen.
+      </p>
 
-        {notizen.length === 0 ? (
-          <p className="muted">Noch keine Notizen zu diesem Projekt.</p>
-        ) : (
-          <ul className="notiz-liste">
-            {notizen.map((n) => {
-              const eigen = n.autor_id === ich
-              const farbe = farbeVon(n.autor_id)
-              return (
-                <li key={n.id} style={{ borderLeftColor: farbe }}>
-                  <div className="notiz-kopf">
-                    <strong style={{ color: farbe }}>{nameVon(n.autor_id)}</strong>
-                    <span className="muted small">
-                      {formatZeitstempel(n.created_at)}
-                      {n.geaendert_am && ' · geändert'}
-                    </span>
-                    {eigen && bearbeitet?.id !== n.id && (
-                      <div className="aktionen">
-                        <button
-                          className="btn-ghost small"
-                          onClick={() => {
-                            setBearbeitet(n)
-                            setEntwurf(n.text)
-                          }}
-                        >
-                          Bearbeiten
-                        </button>
-                        <button
-                          className="btn-ghost small danger"
-                          onClick={() => loeschen(n)}
-                          aria-label="Notiz löschen"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    )}
-                  </div>
+      <form className="notiz-form" onSubmit={anlegen}>
+        <textarea
+          rows={3}
+          placeholder="Neue Notiz…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          style={{ color: farbeVon(ich) }}
+          autoFocus
+        />
+        <button
+          className="btn-primary"
+          type="submit"
+          disabled={!text.trim() || speichert}
+        >
+          {speichert ? 'Speichert…' : 'Notiz hinzufügen'}
+        </button>
+      </form>
 
-                  {bearbeitet?.id === n.id ? (
-                    <div className="notiz-bearbeiten">
-                      <textarea
-                        rows={3}
-                        value={entwurf}
-                        onChange={(e) => setEntwurf(e.target.value)}
-                        style={{ color: farbe }}
-                        autoFocus
+      {notizen.length === 0 ? (
+        <p className="muted">Noch keine Notizen zu diesem Projekt.</p>
+      ) : (
+        <ul className="notiz-liste">
+          {notizen.map((n) => {
+            const eigen = n.autor_id === ich
+            const farbe = farbeVon(n.autor_id)
+            return (
+              <li key={n.id} style={{ borderLeftColor: farbe }}>
+                <div className="notiz-kopf">
+                  <strong style={{ color: farbe }}>{nameVon(n.autor_id)}</strong>
+                  <span className="muted small">
+                    {formatZeitstempel(n.created_at)}
+                    {n.geaendert_am && ' · geändert'}
+                  </span>
+                  {eigen && bearbeitet?.id !== n.id && (
+                    <div className="aktionen">
+                      <IconKnopf
+                        icon={Pencil}
+                        text="Notiz bearbeiten"
+                        onClick={() => {
+                          setBearbeitet(n)
+                          setEntwurf(n.text)
+                        }}
                       />
-                      <div className="aktionen">
-                        <button className="btn-ghost small" onClick={() => setBearbeitet(null)}>
-                          Abbrechen
-                        </button>
-                        <button
-                          className="btn-primary small"
-                          onClick={aendern}
-                          disabled={!entwurf.trim() || entwurf.trim() === n.text}
-                        >
-                          Speichern
-                        </button>
-                      </div>
+                      <IconKnopf
+                        icon={Trash2}
+                        text="Notiz löschen"
+                        gefahr
+                        onClick={() => loeschen(n)}
+                      />
                     </div>
-                  ) : (
-                    <p className="notiz-text" style={{ color: farbe }}>
-                      {n.text}
-                    </p>
                   )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
+                </div>
 
-        <div className="modal-aktionen">
-          <span />
-          <div className="modal-rechts">
-            <button className="btn-primary" onClick={onSchliessen}>
-              Fertig
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+                {bearbeitet?.id === n.id ? (
+                  <div className="notiz-bearbeiten">
+                    <textarea
+                      rows={3}
+                      value={entwurf}
+                      onChange={(e) => setEntwurf(e.target.value)}
+                      style={{ color: farbe }}
+                      autoFocus
+                    />
+                    <div className="aktionen">
+                      <button
+                        className="btn-ghost small"
+                        onClick={() => setBearbeitet(null)}
+                      >
+                        Abbrechen
+                      </button>
+                      <button
+                        className="btn-primary small"
+                        onClick={aendern}
+                        disabled={!entwurf.trim() || entwurf.trim() === n.text}
+                      >
+                        Speichern
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="notiz-text" style={{ color: farbe }}>
+                    {n.text}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Dialog>
   )
 }

@@ -3,6 +3,8 @@ import { supabase } from '../../lib/supabase'
 import type { Termin } from '../../lib/types'
 import { heuteIso } from '../../lib/datum'
 import { useToast } from '../../components/Toast'
+import { useBestaetigung } from '../../components/Bestaetigung'
+import Dialog from '../../components/Dialog'
 import { useAuth } from '../auth/useAuth'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
 
@@ -22,6 +24,7 @@ export default function TerminDialog({
   const { session } = useAuth()
   const { aktiveProjekte, projektLabel } = useStammdaten()
   const toast = useToast()
+  const bestaetigen = useBestaetigung()
 
   const start = useMemo(
     () => ({
@@ -81,7 +84,14 @@ export default function TerminDialog({
 
   async function loeschen() {
     if (!termin) return
-    if (!confirm('Diese Deadline löschen?')) return
+    if (
+      !(await bestaetigen({
+        titel: 'Deadline löschen?',
+        text: termin.titel,
+        knopf: 'Löschen',
+      }))
+    )
+      return
     await supabase.from('termine').delete().eq('id', termin.id)
     toast('Deadline gelöscht.')
     onGespeichert()
@@ -89,75 +99,74 @@ export default function TerminDialog({
   }
 
   return (
-    <div className="modal-hintergrund" onClick={onSchliessen}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={speichern}>
-        <h2>{termin ? 'Deadline bearbeiten' : 'Neue Deadline'}</h2>
+    <Dialog
+      titel={termin ? 'Deadline bearbeiten' : 'Neue Deadline'}
+      onSchliessen={onSchliessen}
+      onAbsenden={speichern}
+      links={
+        termin ? (
+          <button type="button" className="btn-ghost danger" onClick={loeschen}>
+            Löschen
+          </button>
+        ) : undefined
+      }
+      aktionen={
+        <>
+          <button type="button" className="btn-ghost" onClick={onSchliessen}>
+            Abbrechen
+          </button>
+          <button
+            className="btn-primary"
+            type="submit"
+            disabled={speichert || !speicherbar}
+            title={!speicherbar ? 'Es wurde nichts geändert' : undefined}
+          >
+            {speichert ? 'Speichert…' : 'Speichern'}
+          </button>
+        </>
+      }
+    >
+      <label>
+        Titel
+        <input
+          value={titel}
+          onChange={(e) => setTitel(e.target.value)}
+          placeholder="z. B. Entwürfe an Kunde schicken"
+          autoFocus
+          required
+        />
+      </label>
 
-        <label>
-          Titel
-          <input
-            value={titel}
-            onChange={(e) => setTitel(e.target.value)}
-            placeholder="z. B. Entwürfe an Kunde schicken"
-            autoFocus
-            required
-          />
-        </label>
+      <label>
+        Datum
+        <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} />
+      </label>
 
-        <label>
-          Datum
-          <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} />
-        </label>
+      <label>
+        Projekt (optional)
+        <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
+          <option value="">Ohne Projekt</option>
+          {aktiveProjekte.map((p) => (
+            <option key={p.id} value={p.id}>
+              {projektLabel(p.id)}
+            </option>
+          ))}
+        </select>
+      </label>
 
-        <label>
-          Projekt (optional)
-          <select value={projektId} onChange={(e) => setProjektId(e.target.value)}>
-            <option value="">— ohne Projekt —</option>
-            {aktiveProjekte.map((p) => (
-              <option key={p.id} value={p.id}>
-                {projektLabel(p.id)}
-              </option>
-            ))}
-          </select>
-        </label>
+      <label>
+        Notiz
+        <input value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
+      </label>
 
-        <label>
-          Notiz
-          <input value={beschreibung} onChange={(e) => setBeschreibung(e.target.value)} />
-        </label>
-
-        <label className="checkbox-inline">
-          <input
-            type="checkbox"
-            checked={erledigt}
-            onChange={(e) => setErledigt(e.target.checked)}
-          />
-          Erledigt
-        </label>
-
-        <div className="modal-aktionen">
-          {termin ? (
-            <button type="button" className="btn-ghost danger" onClick={loeschen}>
-              Löschen
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="modal-rechts">
-            <button type="button" className="btn-ghost" onClick={onSchliessen}>
-              Abbrechen
-            </button>
-            <button
-              className="btn-primary"
-              type="submit"
-              disabled={speichert || !speicherbar}
-              title={!speicherbar ? 'Es wurde nichts geändert' : undefined}
-            >
-              {speichert ? 'Speichert…' : 'Speichern'}
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
+      <label className="checkbox-inline">
+        <input
+          type="checkbox"
+          checked={erledigt}
+          onChange={(e) => setErledigt(e.target.checked)}
+        />
+        Erledigt
+      </label>
+    </Dialog>
   )
 }

@@ -1,4 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  Building2,
+  CalendarDays,
+  Clock,
+  Code2,
+  Hash,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  QrCode,
+  ReceiptText,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
+import Dialog from './components/Dialog'
+import { Avatar, Logo } from './components/Bausteine'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { useAuth } from './features/auth/useAuth'
 import { useProfiles } from './features/profile/ProfileProvider'
@@ -27,26 +44,49 @@ type View =
   | 'coding'
   | 'profil'
 
-const NAV: { key: View; label: string; icon: string }[] = [
-  { key: 'dashboard', label: 'Übersicht', icon: '📊' },
-  { key: 'kalender', label: 'Kalender', icon: '🗓️' },
-  { key: 'zeiten', label: 'Arbeitszeiten', icon: '⏱️' },
-  { key: 'kunden', label: 'Kunden & Projekte', icon: '🏢' },
-  { key: 'team', label: 'Team', icon: '👥' },
-  { key: 'nummern', label: 'Nummern', icon: '🔢' },
-  { key: 'abrechnung', label: 'Abrechnung', icon: '🧾' },
-  { key: 'zahlcode', label: 'Zahlcode', icon: '💳' },
+interface NavEintrag {
+  key: View
+  label: string
+  /** Kurzform für die Leiste am unteren Rand (Handy). */
+  kurz?: string
+  icon: LucideIcon
+}
+
+const NAV: { titel: string; eintraege: NavEintrag[] }[] = [
+  {
+    titel: 'Arbeit',
+    eintraege: [
+      { key: 'dashboard', label: 'Übersicht', icon: LayoutDashboard },
+      { key: 'kalender', label: 'Kalender', icon: CalendarDays },
+      { key: 'zeiten', label: 'Arbeitszeiten', kurz: 'Zeiten', icon: Clock },
+      { key: 'team', label: 'Team', icon: Users },
+    ],
+  },
+  {
+    titel: 'Büro',
+    eintraege: [
+      { key: 'kunden', label: 'Kunden & Projekte', kurz: 'Kunden', icon: Building2 },
+      { key: 'abrechnung', label: 'Abrechnung', icon: ReceiptText },
+      { key: 'nummern', label: 'Nummern', icon: Hash },
+      { key: 'zahlcode', label: 'Zahlcode', icon: QrCode },
+    ],
+  },
 ]
 
-const CODING_NAV: { key: View; label: string; icon: string }[] = [
-  { key: 'coding', label: 'Coding & Lernen', icon: '💻' },
-]
+const CODING_NAV: (typeof NAV)[number] = {
+  titel: 'Privat',
+  eintraege: [{ key: 'coding', label: 'Coding & Lernen', icon: Code2 }],
+}
+
+/** Auf dem Handy direkt erreichbar; alles andere steht unter "Mehr". */
+const LEISTE: View[] = ['dashboard', 'kalender', 'zeiten', 'kunden']
 
 function NichtKonfiguriert() {
   return (
     <div className="login-wrap">
       <div className="card login-card">
-        <h1>Fast fertig 🙂</h1>
+        <Logo groesse={40} />
+        <h1>Fast fertig</h1>
         <p>
           Die App ist noch nicht mit Supabase verbunden. Bitte hinterlege die
           Werte <code>VITE_SUPABASE_URL</code> und{' '}
@@ -57,10 +97,53 @@ function NichtKonfiguriert() {
   )
 }
 
+/**
+ * Wechsel zwischen Firma und Coding in zwei Schritten: Erst verschwindet der
+ * alte Inhalt, dann blendet der ganze Bildschirm in einem Zug um. Gleichzeitig
+ * lägen alter und neuer Text kurz übereinander; einzelne Farbübergänge je
+ * Element liefen auseinander. Browser ohne View Transitions wechseln sofort.
+ */
+async function ueberblenden(anwenden: () => void) {
+  const dok = document as Document & {
+    startViewTransition?: (f: () => void) => { ready: Promise<void> }
+  }
+  const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (!dok.startViewTransition || ruhig) {
+    anwenden()
+    return
+  }
+  const ausblenden = document
+    .querySelector('.content')
+    ?.animate({ opacity: [1, 0] }, { duration: 110, easing: 'ease-out', fill: 'forwards' })
+  await ausblenden?.finished.catch(() => {})
+  // Wer schnell weiterklickt, bricht die Blende ab – das ist kein Fehler.
+  dok
+    .startViewTransition(() => {
+      ausblenden?.cancel()
+      anwenden()
+    })
+    .ready.catch(() => {})
+}
+
+function Startbild() {
+  return (
+    <div className="login-wrap" role="status" aria-label="Lädt">
+      <span className="startbild">
+        <Logo groesse={52} />
+      </span>
+    </div>
+  )
+}
+
 export default function App() {
   const { session, laden } = useAuth()
   const { meinProfil, laden: profileLaden, nameVon, farbeVon } = useProfiles()
   const [view, setView] = useState<View>('dashboard')
+  /** Der letzte Klick führte in den Coding-Bereich hinein oder heraus. */
+  const [bereichswechsel, setBereichswechsel] = useState(false)
+  /** Zählt Klicks: Nur der letzte gilt, auch wenn noch eine Blende läuft. */
+  const klick = useRef(0)
+  const [mehrOffen, setMehrOffen] = useState(false)
   // Erzwingt ein Neuladen der Listen, wenn die Stoppuhr einen Eintrag anlegt.
   const [datenStand, setDatenStand] = useState(0)
   // Der private Coding-Bereich erscheint nur für freigeschaltete Konten.
@@ -85,52 +168,111 @@ export default function App() {
     }
   }, [nutzerId])
 
+  // Browserleiste in der Farbe des Seitengrunds, damit oben keine Kante bleibt.
+  const codingModus = !!session && view === 'coding'
+  useEffect(() => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', codingModus ? '#0c0a18' : '#f4f5f7')
+  }, [codingModus])
+
   if (!isSupabaseConfigured) return <NichtKonfiguriert />
-  if (laden) return <div className="center-hint">Lädt…</div>
+  if (laden) return <Startbild />
   if (!session) return <Login />
-  if (profileLaden) return <div className="center-hint">Lädt…</div>
+  if (profileLaden) return <Startbild />
 
   // Solange kein Anzeigename gesetzt ist, zuerst danach fragen.
   const nameFehlt = !meinProfil || !(meinProfil.name ?? '').trim()
   if (nameFehlt) return <Profil begruessung />
 
   const meineFarbe = farbeVon(session.user.id)
+  const meinName = nameVon(session.user.id)
+  const gruppen = codingFrei ? [...NAV, CODING_NAV] : NAV
+  const alle = gruppen.flatMap((g) => g.eintraege)
+
+  function oeffnen(ziel: View) {
+    const wechsel = (ziel === 'coding') !== (view === 'coding')
+    const nummer = ++klick.current
+    const anwenden = () => {
+      if (nummer !== klick.current) return
+      flushSync(() => {
+        setView(ziel)
+        setMehrOffen(false)
+        setBereichswechsel(wechsel)
+      })
+      // Jede Seite beginnt oben, sonst landet man mitten in der neuen Liste.
+      window.scrollTo(0, 0)
+    }
+    if (wechsel) ueberblenden(anwenden)
+    else anwenden()
+  }
+
+  function navKnopf(n: NavEintrag) {
+    const aktiv = view === n.key
+    return (
+      <button
+        key={n.key}
+        className={aktiv ? 'nav-item active' : 'nav-item'}
+        aria-current={aktiv ? 'page' : undefined}
+        onClick={() => oeffnen(n.key)}
+      >
+        <n.icon size={18} aria-hidden />
+        {n.label}
+      </button>
+    )
+  }
+
+  const profilKarte = (
+    <div className="profil-karte">
+      <button
+        className={view === 'profil' ? 'profil-knopf active' : 'profil-knopf'}
+        aria-current={view === 'profil' ? 'page' : undefined}
+        onClick={() => oeffnen('profil')}
+      >
+        <Avatar name={meinName} farbe={meineFarbe} />
+        <span className="profil-text">
+          <strong>{meinName}</strong>
+          <span className="muted small">Einstellungen</span>
+        </span>
+      </button>
+      <button
+        className="icon-knopf"
+        onClick={() => supabase.auth.signOut()}
+        title="Abmelden"
+        aria-label="Abmelden"
+      >
+        <LogOut size={17} />
+      </button>
+    </div>
+  )
 
   return (
     <div className={view === 'coding' ? 'app-shell coding-modus' : 'app-shell'}>
       <aside className="sidebar">
-        <div className="brand">Agentur-App</div>
-        <nav>
-          {[...NAV, ...(codingFrei ? CODING_NAV : [])].map((n) => (
-            <button
-              key={n.key}
-              className={view === n.key ? 'nav-item active' : 'nav-item'}
-              onClick={() => setView(n.key)}
-            >
-              <span className="nav-icon">{n.icon}</span>
-              {n.label}
-            </button>
+        <div className="brand">
+          <Logo />
+          Agentur-App
+        </div>
+        <nav aria-label="Hauptnavigation">
+          {gruppen.map((g) => (
+            <div key={g.titel} className="nav-gruppe">
+              <div className="nav-titel">{g.titel}</div>
+              {g.eintraege.map(navKnopf)}
+            </div>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <button
-            className={view === 'profil' ? 'nav-item active' : 'nav-item'}
-            onClick={() => setView('profil')}
-          >
-            <span className="punkt" style={{ background: meineFarbe }} />
-            {nameVon(session.user.id)}
-          </button>
-          <button className="btn-ghost" onClick={() => supabase.auth.signOut()}>
-            Abmelden
-          </button>
-        </div>
+        {profilKarte}
       </aside>
 
       <main className="content">
         {/* Im Coding-Bereich gibt es eine eigene Stoppuhr mit eigenen Projekten. */}
-        {view !== 'coding' && <Timer onGebucht={() => setDatenStand((n) => n + 1)} />}
+        {/* Bleibt geladen, damit sie beim Zurückwechseln sofort dasteht. */}
+        <Timer
+          versteckt={view === 'coding'}
+          onGebucht={() => setDatenStand((n) => n + 1)}
+        />
 
-        <div key={`${view}-${datenStand}`}>
+        <div key={`${view}-${datenStand}`} className={bereichswechsel ? 'bereich-ein' : undefined}>
           {view === 'dashboard' && <Dashboard />}
           {view === 'kalender' && <Kalender />}
           {view === 'zeiten' && <Zeiten />}
@@ -143,6 +285,41 @@ export default function App() {
           {view === 'profil' && <Profil />}
         </div>
       </main>
+
+      {/* Handy: die wichtigsten Bereiche in Daumenreichweite. */}
+      <nav className="tableiste" aria-label="Navigation">
+        {LEISTE.map((key) => {
+          const n = alle.find((x) => x.key === key)!
+          return (
+            <button
+              key={key}
+              className={view === key ? 'tab active' : 'tab'}
+              aria-current={view === key ? 'page' : undefined}
+              onClick={() => oeffnen(key)}
+            >
+              <n.icon size={21} aria-hidden />
+              {n.kurz ?? n.label}
+            </button>
+          )
+        })}
+        <button
+          className={LEISTE.includes(view) ? 'tab' : 'tab active'}
+          onClick={() => setMehrOffen(true)}
+          aria-haspopup="dialog"
+        >
+          <Menu size={21} aria-hidden />
+          Mehr
+        </button>
+      </nav>
+
+      {mehrOffen && (
+        <Dialog titel="Mehr" onSchliessen={() => setMehrOffen(false)}>
+          <nav className="mehr-liste" aria-label="Weitere Bereiche">
+            {alle.filter((n) => !LEISTE.includes(n.key)).map(navKnopf)}
+          </nav>
+          {profilKarte}
+        </Dialog>
+      )}
     </div>
   )
 }

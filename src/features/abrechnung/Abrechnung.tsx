@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, ReceiptText } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Arbeitszeit, Kunde } from '../../lib/types'
 import { formatDatum, formatDauer, formatStundenDezimal } from '../../lib/format'
 import { isoDatum, MONATE, monatePlus } from '../../lib/datum'
+import { IconKnopf, Laedt, Leer, SeitenKopf } from '../../components/Bausteine'
 import { useToast } from '../../components/Toast'
 import { useProfiles } from '../profile/ProfileProvider'
 import { useStammdaten } from '../stammdaten/StammdatenProvider'
@@ -34,6 +36,7 @@ export default function Abrechnung() {
     return new Date(h.getFullYear(), h.getMonth(), 1)
   })
   const [zeiten, setZeiten] = useState<Arbeitszeit[]>([])
+  const [geladen, setGeladen] = useState(false)
   const [offen, setOffen] = useState<string | null>(null)
 
   const von = isoDatum(new Date(anker.getFullYear(), anker.getMonth(), 1))
@@ -47,6 +50,7 @@ export default function Abrechnung() {
       .lte('datum', bis)
       .order('datum')
     setZeiten((data as Arbeitszeit[]) ?? [])
+    setGeladen(true)
   }, [von, bis])
 
   useEffect(() => {
@@ -139,23 +143,26 @@ export default function Abrechnung() {
 
   return (
     <div>
-      <h1>Abrechnung</h1>
-      <p className="muted">
-        Stunden je Kunde für einen Monat, aufgeschlüsselt nach Tätigkeit – als
-        Vorlage für deine Rechnung.
-      </p>
+      <SeitenKopf
+        titel="Abrechnung"
+        text="Stunden je Kunde für einen Monat, aufgeschlüsselt nach Tätigkeit – als Vorlage für deine Rechnung."
+      />
 
       <div className="kal-kopf">
         <div className="kal-navigation">
-          <button className="btn-ghost small" onClick={() => setAnker((a) => monatePlus(a, -1))}>
-            ◀
-          </button>
+          <IconKnopf
+            icon={ChevronLeft}
+            text="Vorheriger Monat"
+            onClick={() => setAnker((a) => monatePlus(a, -1))}
+          />
           <span className="kal-titel">
             {MONATE[anker.getMonth()]} {anker.getFullYear()}
           </span>
-          <button className="btn-ghost small" onClick={() => setAnker((a) => monatePlus(a, 1))}>
-            ▶
-          </button>
+          <IconKnopf
+            icon={ChevronRight}
+            text="Nächster Monat"
+            onClick={() => setAnker((a) => monatePlus(a, 1))}
+          />
         </div>
         <div className="abrechnung-summe">
           Gesamt: <strong>{formatDauer(gesamtMinuten)}</strong>
@@ -168,8 +175,16 @@ export default function Abrechnung() {
         </div>
       </div>
 
-      {gruppen.length === 0 ? (
-        <p className="muted">In diesem Monat wurden keine Zeiten erfasst.</p>
+      {!geladen ? (
+        <div className="card">
+          <Laedt />
+        </div>
+      ) : gruppen.length === 0 ? (
+        <div className="card">
+          <Leer icon={ReceiptText} titel="Nichts abzurechnen">
+            In diesem Monat wurden keine Zeiten erfasst.
+          </Leer>
+        </div>
       ) : (
         gruppen.map((g) => (
           <div className="card" key={g.kundeId}>
@@ -190,7 +205,7 @@ export default function Abrechnung() {
                 </div>
                 <div className="abr-knoepfe">
                   <button className="btn-ghost small" onClick={() => kopieren(g)}>
-                    📋 Positionen kopieren
+                    <Copy size={15} aria-hidden /> Positionen kopieren
                   </button>
                   <button
                     className="btn-ghost small"
