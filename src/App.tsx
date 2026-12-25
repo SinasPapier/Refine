@@ -173,7 +173,7 @@ export default function App() {
   useEffect(() => {
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', codingModus ? '#0c0a18' : '#f4f5f7')
+      ?.setAttribute('content', codingModus ? '#2a1a4d' : '#e3ebee')
   }, [codingModus])
 
   if (!isSupabaseConfigured) return <NichtKonfiguriert />
@@ -207,7 +207,7 @@ export default function App() {
     else anwenden()
   }
 
-  function navKnopf(n: NavEintrag) {
+  function navKnopf(n: NavEintrag, mitIcon = false) {
     const aktiv = view === n.key
     return (
       <button
@@ -216,7 +216,7 @@ export default function App() {
         aria-current={aktiv ? 'page' : undefined}
         onClick={() => oeffnen(n.key)}
       >
-        <n.icon size={18} aria-hidden />
+        {mitIcon && <n.icon size={20} aria-hidden />}
         {n.label}
       </button>
     )
@@ -249,15 +249,11 @@ export default function App() {
   return (
     <div className={view === 'coding' ? 'app-shell coding-modus' : 'app-shell'}>
       <aside className="sidebar">
-        <div className="brand">
-          <Logo />
-          Agentur-App
-        </div>
+        <div className="brand">Agentur-App</div>
         <nav aria-label="Hauptnavigation">
           {gruppen.map((g) => (
-            <div key={g.titel} className="nav-gruppe">
-              <div className="nav-titel">{g.titel}</div>
-              {g.eintraege.map(navKnopf)}
+            <div key={g.titel} className="nav-gruppe" role="group" aria-label={g.titel}>
+              {g.eintraege.map((n) => navKnopf(n))}
             </div>
           ))}
         </nav>
@@ -270,10 +266,13 @@ export default function App() {
         <Timer
           versteckt={view === 'coding'}
           onGebucht={() => setDatenStand((n) => n + 1)}
+          // Auf der Übersicht wird die Auftragstasche gelb. Andere Seiten bleiben
+          // unberührt, dort könnte gerade ein Formular ausgefüllt sein.
+          onGestartet={() => view === 'dashboard' && setDatenStand((n) => n + 1)}
         />
 
-        <div key={`${view}-${datenStand}`} className={bereichswechsel ? 'bereich-ein' : undefined}>
-          {view === 'dashboard' && <Dashboard />}
+        <div key={`${view}-${datenStand}`} className={bereichswechsel ? 'seite bereich-ein' : 'seite'}>
+          {view === 'dashboard' && <Dashboard onZeiten={() => oeffnen('zeiten')} />}
           {view === 'kalender' && <Kalender />}
           {view === 'zeiten' && <Zeiten />}
           {view === 'kunden' && <Kunden />}
@@ -315,7 +314,7 @@ export default function App() {
       {mehrOffen && (
         <Dialog titel="Mehr" onSchliessen={() => setMehrOffen(false)}>
           <nav className="mehr-liste" aria-label="Weitere Bereiche">
-            {alle.filter((n) => !LEISTE.includes(n.key)).map(navKnopf)}
+            {alle.filter((n) => !LEISTE.includes(n.key)).map((n) => navKnopf(n, true))}
           </nav>
           {profilKarte}
         </Dialog>

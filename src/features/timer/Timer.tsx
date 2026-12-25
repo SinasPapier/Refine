@@ -34,9 +34,11 @@ function stoppuhrAnzeige(sekunden: number): string {
 
 export default function Timer({
   onGebucht,
+  onGestartet,
   versteckt = false,
 }: {
   onGebucht?: () => void
+  onGestartet?: () => void
   /** Im Coding-Bereich: läuft weiter, zeigt aber nichts an. */
   versteckt?: boolean
 }) {
@@ -44,7 +46,7 @@ export default function Timer({
   const {
     aktiveKunden,
     projekteVonKunde,
-    projektLabel,
+    projektName,
     kundeVonProjekt,
     saetze,
     satzVon,
@@ -143,6 +145,7 @@ export default function Timer({
       return
     }
     laden()
+    onGestartet?.()
   }
 
   const stoppenVorbereiten = useCallback(() => {
@@ -255,7 +258,6 @@ export default function Timer({
       >
         {laufend ? (
           <>
-            <span className="timer-punkt" aria-hidden="true" />
             <span className="timer-uhr">{stoppuhrAnzeige(sekunden)}</span>
             <span className="timer-info">
               {laeuftLange && (
@@ -263,9 +265,16 @@ export default function Timer({
                   Läuft seit {formatDauer(Math.floor(sekunden / 60))} – Stoppen vergessen?{' '}
                 </strong>
               )}
-              {projektLabel(laufend.projekt_id)}
-              {laufend.taetigkeit ? ` · ${bezeichnungVon(laufend.taetigkeit)}` : ''}
-              {laufend.beschreibung ? ` – ${laufend.beschreibung}` : ''}
+              <strong>{projektName(laufend.projekt_id)}</strong>
+              <span>
+                {[
+                  kundeVonProjekt(laufend.projekt_id)?.name,
+                  laufend.taetigkeit && bezeichnungVon(laufend.taetigkeit),
+                  laufend.beschreibung,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </span>
             </span>
             <button className="btn-stop" onClick={stoppenVorbereiten}>
               <Square size={14} fill="currentColor" aria-hidden /> Stopp

@@ -47,7 +47,6 @@ export default function CodingUhr({
     const projekt = projekte.find((p) => p.id === laeuft.projekt_id)
     return (
       <div className={`timer-bar coding-uhr aktiv art-${laeuft.art}`}>
-        <span className="timer-punkt" aria-hidden="true" />
         <span className={`art-marke art-${laeuft.art}`}>
           <ArtIcon art={laeuft.art} groesse={15} /> {ARTEN[laeuft.art].label}
         </span>
